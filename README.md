@@ -1,4 +1,4 @@
-# Órbita Tienda Versión Publicada en Versel
+# Órbita Tienda Versión Publicada en Vercel
 
 E-commerce propio para Argentina, con catálogo conectado, administración autenticada, fotos, variantes, carrito y pedidos con reserva de stock. El titular confirmó que los productos son reales. La base actual conserva setenta fichas; las incompletas permanecen ocultas hasta completar sus datos.
 
