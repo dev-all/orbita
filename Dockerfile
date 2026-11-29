@@ -8,6 +8,8 @@ COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 
 FROM base AS builder
+ARG CLOUDINARY_CLOUD_NAME
+ENV CLOUDINARY_CLOUD_NAME=$CLOUDINARY_CLOUD_NAME
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN npm run build

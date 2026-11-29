@@ -16,8 +16,8 @@ export default function SignInPage() {
         </>
       ) : (
         <p>
-          Completá las claves de desarrollo de Clerk en .env.local y reiniciá el
-          servidor. Las credenciales no se ingresan en esta página.
+          El acceso al panel todavía no está disponible. Contactá al responsable
+          de la tienda para habilitarlo.
         </p>
       )}
       <p>

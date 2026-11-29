@@ -203,7 +203,7 @@ export const demoProducts: Product[] = entries.map(
         .replace(/[^a-z0-9]+/g, "-")
         .replace(/-$/, ""),
       name,
-      description: `${detail}. Una propuesta para disfrutar tu casa y compartir los pequeños momentos. Producto ilustrativo del catálogo de demostración: medidas, composición, precios y disponibilidad deben confirmarse antes de vender.`,
+      description: `${detail}. Una propuesta para disfrutar tu casa y compartir los pequeños momentos.`,
       category,
       artwork,
       tone,

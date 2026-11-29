@@ -1,0 +1,72 @@
+import Link from "next/link";
+import { UserButton } from "@clerk/nextjs";
+import type { Prisma } from "@/generated/prisma/client";
+import { adminAccess } from "@/lib/admin-access";
+import { getDb } from "@/lib/db";
+import { orderStatuses } from "@/lib/order-policy";
+import type { OrderDetail, OrderSummary } from "@/lib/order-view";
+import { OrdersWorkspace } from "@/components/orders-workspace";
+
+export const metadata = { title: "Pedidos" };
+export default async function OrdersPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const access = await adminAccess();
+  if (access.status !== "allowed" || process.env.CATALOG_SOURCE !== "database") return <main id="contenido" className="container information-page">
+    <h1>Acceso a pedidos</h1><p>Ingresá con una cuenta autorizada para consultar y gestionar los pedidos de la tienda.</p>
+    <Link className="button" href="/admin/ingresar">Acceso administrativo</Link>
+  </main>;
+  const query = await searchParams;
+  const text = (key: string, max = 100) => typeof query[key] === "string" ? query[key].slice(0, max) : "";
+  const state = orderStatuses.find((status) => status === text("estado"));
+  const search = text("q", 80).trim();
+  const demo = text("demo") === "1";
+  const cursor = text("cursor");
+  const urgent = text("urgente") === "1";
+  const now = new Date(); const soon = new Date(now.getTime() + 120 * 60000);
+  const db = getDb();
+  const where: Prisma.OrderWhereInput = { isDemo: demo, ...(urgent ? { reservationStatus: "ACTIVE", reservationExpiresAt: { lte: soon } } : {}), ...(state ? { status: state } : {}), ...(search ? { OR: [
+    { number: { contains: search, mode: "insensitive" } }, { customerName: { contains: search, mode: "insensitive" } },
+    { customerPhone: { contains: search } },
+  ] } : {}) };
+  const [records, grouped, refunds, variants, health, due, near] = await Promise.all([
+    db.order.findMany({ where, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 51, ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}) }),
+    db.order.groupBy({ by: ["status"], where: { isDemo: demo }, _count: true }),
+    db.order.count({ where: { isDemo: demo, refundPending: true } }),
+    db.variant.findMany({ where: { active: true, sourcing: "STOCK", priceCents: { gt: 0 }, product: { active: true } }, include: { product: true }, orderBy: { sku: "asc" }, take: 500 }),
+    db.operationHealth.findMany({ where: { id: { in: ["reservations:worker", "reservations:cron"] } }, orderBy: { lastSuccessAt: { sort: "desc", nulls: "last" } } }),
+    db.order.count({ where: { isDemo: demo, reservationStatus: "ACTIVE", reservationExpiresAt: { lte: now } } }),
+    db.order.count({ where: { isDemo: demo, reservationStatus: "ACTIVE", reservationExpiresAt: { gt: now, lte: soon } } }),
+  ]);
+  const orders: OrderSummary[] = records.slice(0, 50).map((order) => ({
+    id: order.id, number: order.number, status: order.status, customerName: order.customerName ?? "Cliente sin nombre registrado",
+    totalCents: order.totalCents, createdAt: order.createdAt.toISOString(), reservationExpiresAt: order.reservationExpiresAt?.toISOString() ?? null,
+    reservationStatus: order.reservationStatus, refundPending: order.refundPending, isDemo: order.isDemo,
+    version: order.version, managed: !!order.createdBy,
+    shippingQuoted: order.shippingQuoted, channel: order.channel,
+  }));
+  const selectedId = text("pedido") || orders[0]?.id;
+  const selected = selectedId ? await db.order.findFirst({ where: { id: selectedId, isDemo: demo },
+    include: { customer: true, items: { orderBy: { sku: "asc" } }, payments: true, events: { orderBy: { createdAt: "desc" }, take: 100 } } }) : null;
+  const detail: OrderDetail | null = selected ? {
+    id: selected.id, number: selected.number, status: selected.status, customerName: selected.customerName ?? selected.customer.name,
+    customerPhone: selected.customerPhone ?? selected.customer.phone ?? "Sin teléfono", customerEmail: selected.customerEmail,
+    totalCents: selected.totalCents, subtotalCents: selected.subtotalCents, shippingCents: selected.shippingCents,
+    createdAt: selected.createdAt.toISOString(), reservationExpiresAt: selected.reservationExpiresAt?.toISOString() ?? null,
+    reservationStatus: selected.reservationStatus, refundPending: selected.refundPending, isDemo: selected.isDemo,
+    version: selected.version, managed: !!selected.createdBy, notes: selected.notes, carrier: selected.carrier, trackingCode: selected.trackingCode,
+    shippingQuoted: selected.shippingQuoted, channel: selected.channel,
+    delivery: selected.deliveryAddress as OrderDetail["delivery"],
+    items: selected.items.map(({ id, productName, sku, color, variantLabel, quantity, unitPriceCents, leadDays }) => ({ id, productName, sku, color, variantLabel, quantity, unitPriceCents, leadDays })),
+    payments: selected.payments.map((payment) => ({ provider: payment.provider, reference: payment.externalId, status: payment.status, amountCents: payment.amountCents })),
+    events: selected.events.map((event) => ({ id: event.id, action: event.action, toStatus: event.toStatus, note: event.note, createdAt: event.createdAt.toISOString(), system: event.actorId.startsWith("SYSTEM:") })),
+  } : null;
+  const stats = Object.fromEntries(grouped.map((group) => [group.status, group._count]));
+  return <main id="contenido" className="container admin-page orders-page">
+    <div className="section-title"><div><span className="eyebrow">VENTAS Y OPERACIÓN</span><h1>Cada pedido, bajo control.</h1>
+      <p>Tienda online y WhatsApp · Stock propio · Pagos registrados por el equipo</p></div><UserButton /></div>
+    <OrdersWorkspace orders={orders} detail={detail} stats={stats} refunds={refunds} urgent={urgent} automation={{ healthy: health.some((record) => !record.errorCode && record.lastSuccessAt && record.lastSuccessAt.getTime() > now.getTime() - 180000), lastSuccessAt: health[0]?.lastSuccessAt?.toISOString() ?? null, due, near }}
+      options={variants.map((variant) => ({ id: variant.id, sku: variant.sku, name: variant.product.name, color: variant.color,
+        label: variant.label, priceCents: variant.priceCents, available: Math.max(0, variant.stock - variant.reserved), isDemo: variant.product.isDemo }))}
+      allowDemo={false} showDemo={demo} state={state ?? ""} search={search}
+      nextCursor={records.length > 50 ? orders[49].id : null} />
+  </main>;
+}

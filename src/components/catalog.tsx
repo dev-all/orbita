@@ -1,42 +1,36 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { Plus, SlidersHorizontal, X, Search } from "lucide-react";
 import { categories, type Product } from "@/lib/types";
-import { availableQuantity, formatMoney } from "@/lib/commerce";
+import { availableQuantity, defaultVariant, productPrice, formatMoney } from "@/lib/commerce";
 import { useCart } from "@/lib/cart-store";
-import { ProductArt } from "./product-art";
+import { ProductPhoto } from "./product-photo";
 
 export function ProductCard({ product }: { product: Product }) {
-  const variant = product.variants[0];
+  const variant = defaultVariant(product);
   const add = useCart((s) => s.add);
-  const available = availableQuantity(variant);
+  const available = product.variants.some((option) => availableQuantity(option) > 0);
+  const multiple = product.variants.length > 1;
   return (
     <article className="product-card">
       <div className="product-image">
         <Link
+          className="product-image-link"
           href={`/productos/${product.slug}`}
           aria-label={`Ver ${product.name}`}
         >
-          <ProductArt
-            kind={product.artwork}
-            tone={product.tone}
-            label={`Ilustración de ${product.name}`}
-          />
+          <ProductPhoto product={product} />
         </Link>
         {product.badge && (
           <span className={`product-badge ${product.featured ? "accent" : ""}`}>
             {product.badge}
           </span>
         )}
-        <button
-          className="quick-add"
-          aria-label={`Agregar ${product.name} al carrito`}
-          disabled={available === 0}
-          onClick={() => add(variant.id, available)}
-        >
-          <Plus size={19} />
-        </button>
+        {multiple ? <Link className="quick-add" href={`/productos/${product.slug}`} aria-label={`Elegir presentación de ${product.name}`}><Plus size={19} aria-hidden="true" /></Link> : <button
+          className="quick-add" aria-label={`Agregar ${product.name} al carrito`} disabled={!available}
+          onClick={() => add(variant.id, availableQuantity(variant), variant.priceCents)}><Plus size={19} aria-hidden="true" /></button>}
       </div>
       <div className="product-meta">
         <span>{categories.find((c) => c.id === product.category)?.label}</span>
@@ -53,35 +47,38 @@ export function ProductCard({ product }: { product: Product }) {
       </h3>
       <p>{variant.label}</p>
       <div className="product-price">
-        {formatMoney(variant.priceCents)}
+        {multiple && new Set(product.variants.map((option) => option.priceCents)).size > 1 && <small>Desde </small>}{formatMoney(productPrice(product))}
         <small>ARS</small>
       </div>
       <div className="color-options" aria-label="Opciones de color">
-        <span style={{ background: product.tone }} />
-        <span style={{ background: "#a5a59c" }} />
-        <small>2 variantes</small>
+        <small className="product-color-names">{[...new Set(product.variants.map((option) => option.color))].join(" · ")}</small>
+        <small>{product.variants.length} {product.variants.length === 1 ? "variante" : "variantes"}</small>
       </div>
     </article>
   );
 }
 
-export function Catalog({
-  products,
-  initialQuery = "",
-  initialCategory = "all",
-}: {
-  products: Product[];
-  initialQuery?: string;
-  initialCategory?: string;
-}) {
-  const [query, setQuery] = useState(initialQuery);
-  const [category, setCategory] = useState(
-    categories.some((c) => c.id === initialCategory) ? initialCategory : "all",
-  );
-  const [sort, setSort] = useState("featured");
-  const [onlyStock, setOnlyStock] = useState(false);
+export function Catalog({ products, searchResults = false }: { products: Product[]; searchResults?: boolean }) {
+  const params = useSearchParams();
+  const query = params.get("q") ?? "";
+  const category = categories.some((item) => item.id === params.get("category")) ? params.get("category")! : "all";
+  const sort = params.get("sort") ?? "featured";
+  const onlyStock = params.get("stock") === "1";
   const [filters, setFilters] = useState(false);
-  const normalized = query
+  function changeFilters(values: Record<string, string>) {
+    const url = new URL(window.location.href);
+    for (const [name, value] of Object.entries(values)) {
+      if (!value || value === "all" || value === "featured") url.searchParams.delete(name);
+      else url.searchParams.set(name, value);
+    }
+    url.hash = "catalogo";
+    window.history.replaceState(null, "", url);
+  }
+  const setQuery = (value: string) => changeFilters({ q: value });
+  const setCategory = (value: string) => changeFilters({ category: value });
+  const setOnlyStock = (value: boolean) => changeFilters({ stock: value ? "1" : "" });
+  const setSort = (value: string) => changeFilters({ sort: value });
+  const normalized = query.trim()
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase();
@@ -98,9 +95,9 @@ export function Catalog({
     )
     .sort((a, b) =>
       sort === "asc"
-        ? a.variants[0].priceCents - b.variants[0].priceCents
+        ? productPrice(a) - productPrice(b)
         : sort === "desc"
-          ? b.variants[0].priceCents - a.variants[0].priceCents
+          ? productPrice(b) - productPrice(a)
           : sort === "name"
             ? a.name.localeCompare(b.name, "es")
             : Number(b.featured) - Number(a.featured),
@@ -109,18 +106,19 @@ export function Catalog({
     <section className="container catalog-section" id="catalogo">
       <div className="section-title">
         <div>
-          <span className="eyebrow">ELEGIDOS PARA TU CASA</span>
-          <h2>Pequeñas cosas. Grandes momentos.</h2>
-          <p>Lo cotidiano también merece algo especial.</p>
+          <span className="eyebrow">{searchResults ? "ENCONTRÁ TU PRÓXIMO FAVORITO" : "ELEGIDOS PARA TU CASA"}</span>
+          {searchResults ? <h1>{query.trim() ? `Resultados para “${query.trim()}”` : "Todos los productos"}</h1> : <h2>Pequeñas cosas. Grandes momentos.</h2>}
+          <p>{searchResults ? "Explorá los productos y ajustá los filtros para encontrar lo que buscás." : "Lo cotidiano también merece algo especial."}</p>
         </div>
         <span className="catalog-count">
-          {products.length} productos para descubrir
+          {searchResults ? `${visible.length} ${visible.length === 1 ? "producto encontrado" : "productos encontrados"}` : `${products.length} productos para descubrir`}
         </span>
       </div>
       <div className="catalog-toolbar">
         <div className="category-tabs" role="group" aria-label="Categorías">
           <button
             className={category === "all" ? "active" : ""}
+            aria-pressed={category === "all"}
             onClick={() => setCategory("all")}
           >
             Todo el bazar
@@ -129,6 +127,7 @@ export function Catalog({
             <button
               key={c.id}
               className={category === c.id ? "active" : ""}
+              aria-pressed={category === c.id}
               onClick={() => setCategory(c.id)}
             >
               {c.label}
@@ -166,9 +165,7 @@ export function Catalog({
           <button
             className="text-button"
             onClick={() => {
-              setQuery("");
-              setCategory("all");
-              setOnlyStock(false);
+              changeFilters({ q: "", category: "", stock: "", sort: "" });
             }}
           >
             Limpiar filtros
@@ -176,10 +173,10 @@ export function Catalog({
         </div>
       )}
       <div className="results-row">
-        <span>
-          {visible.length} resultados{" "}
+        <span role="status" aria-live="polite" aria-atomic="true">
+          {visible.length} {visible.length === 1 ? "resultado" : "resultados"}{" "}
           {query && (
-            <button className="query-chip" onClick={() => setQuery("")}>
+            <button className="query-chip" aria-label="Quitar búsqueda" onClick={() => setQuery("")}>
               {query}
               <X size={12} />
             </button>
@@ -213,9 +210,7 @@ export function Catalog({
           <button
             className="button"
             onClick={() => {
-              setQuery("");
-              setCategory("all");
-              setOnlyStock(false);
+              changeFilters({ q: "", category: "", stock: "", sort: "" });
             }}
           >
             Ver todo el catálogo

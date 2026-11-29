@@ -11,6 +11,7 @@ export type Artwork =
   | "textile"
   | "jar";
 export interface Variant {
+  active?: boolean;
   id: string;
   sku: string;
   label: string;
@@ -22,7 +23,16 @@ export interface Variant {
   supplierAvailable: number;
   leadDays: number;
 }
+export interface ProductImage {
+  id: string;
+  url: string;
+  width: number;
+  height: number;
+  alt: string;
+  variantId: string | null;
+}
 export interface Product {
+  isDemo?: boolean;
   id: string;
   slug: string;
   name: string;
@@ -37,6 +47,10 @@ export interface Product {
   heightCm: number;
   depthCm: number;
   variants: Variant[];
+  images?: ProductImage[];
+  instagramUrl?: string | null;
+  relatedMode?: "AUTO" | "MANUAL" | "HIDDEN";
+  relatedProductIds?: string[];
 }
 export const categories: {
   id: Category;

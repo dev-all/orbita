@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useRef } from "react";
+import { useSearchParams } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 import {
   Search,
   ShoppingBag,
@@ -13,28 +14,54 @@ import {
   CircleHelp,
 } from "lucide-react";
 import { useCart } from "@/lib/cart-store";
-import { availableQuantity, formatMoney } from "@/lib/commerce";
+import { availableQuantity, formatMoney, reviewCart } from "@/lib/commerce";
 import type { Product } from "@/lib/types";
-import { ProductArt } from "./product-art";
+import { useCartReview } from "./use-cart-review";
+import { ProductPhoto } from "./product-photo";
 
 export function StoreHeader() {
+  const query = useSearchParams().get("q") ?? "";
   const items = useCart((s) => s.items);
   const setOpen = useCart((s) => s.setOpen);
+  const open = useCart((s) => s.open);
+  const feedback = useCart((s) => s.feedback);
+  const headerRef = useRef<HTMLElement>(null);
+  const [headerVisible, setHeaderVisible] = useState(true);
+  const [showFeedback, setShowFeedback] = useState(false);
+  const count = items.reduce((n, i) => n + i.quantity, 0);
+  useEffect(() => {
+    const header = headerRef.current;
+    if (!header) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      setHeaderVisible(entry.isIntersecting || entry.boundingClientRect.bottom > 0);
+    });
+    observer.observe(header);
+    return () => observer.disconnect();
+  }, []);
+  useEffect(() => {
+    if (!feedback) return;
+    setShowFeedback(true);
+    const timeout = window.setTimeout(() => setShowFeedback(false), 3200);
+    return () => window.clearTimeout(timeout);
+  }, [feedback]);
   return (
     <>
       <div className="announcement">
         Un encuentro, mil detalles. Encontrá algo especial para tu casa.
       </div>
-      <header className="site-header">
+      <header className="site-header" ref={headerRef}>
         <div className="container header-main">
           <Link className="brand" href="/" aria-label="Órbita, inicio">
             <span className="brand-symbol">ó</span>órbita
             <span className="brand-dot">.</span>
           </Link>
-          <form action="/" className="search-box" role="search">
+          <form action="/buscar" className="search-box" role="search">
             <Search size={19} />
             <input
+              key={query}
               name="q"
+              defaultValue={query}
+              maxLength={120}
               aria-label="Buscar productos"
               placeholder="¿Qué estás buscando para tu casa?"
             />
@@ -43,11 +70,12 @@ export function StoreHeader() {
           <button
             className="cart-trigger"
             onClick={() => setOpen(true)}
-            aria-label={`Abrir carrito, ${items.reduce((n, i) => n + i.quantity, 0)} artículos`}
+            aria-label={`Abrir carrito, ${count} artículos`}
+            aria-haspopup="dialog"
           >
             <ShoppingBag size={22} />
             <span>Mi carrito</span>
-            <b>{items.reduce((n, i) => n + i.quantity, 0)}</b>
+            <b>{count}</b>
           </button>
         </div>
         <nav className="container nav-row" aria-label="Navegación principal">
@@ -61,6 +89,19 @@ export function StoreHeader() {
           </Link>
         </nav>
       </header>
+      {!headerVisible && !open && <button
+        type="button"
+        className="cart-trigger floating-cart-trigger"
+        onClick={() => setOpen(true)}
+        aria-label={`Abrir carrito, ${count} artículos`}
+        aria-haspopup="dialog"
+      >
+        <ShoppingBag size={22} aria-hidden="true" />
+        <span>Mi carrito</span><b>{count}</b>
+      </button>}
+      <div className={`cart-add-feedback${!headerVisible ? " cart-add-feedback--floating" : ""}`} role="status" aria-live="polite" aria-atomic="true">
+        {showFeedback && !open && <span key={feedback?.sequence}>{feedback?.message}</span>}
+      </div>
     </>
   );
 }
@@ -79,7 +120,7 @@ export function Benefits() {
         <ShieldCheck />
         <span>
           <strong>Mercado Pago</strong>
-          <small>Integración en preparación</small>
+          <small>Pago coordinado con vos</small>
         </span>
       </div>
       <div>
@@ -113,7 +154,7 @@ export function StoreFooter() {
             <br />
             Momentos que compartís.
           </p>
-          <small>Nombre e identidad provisionales.</small>
+          <small>Elegidos para acompañar tu día a día.</small>
         </div>
         <div>
           <h3>Explorá la tienda</h3>
@@ -131,16 +172,16 @@ export function StoreFooter() {
           <Link href="/admin">Vista de administración</Link>
         </div>
         <div className="footer-note">
-          <strong>Estamos construyendo algo lindo.</strong>
+          <strong>Comprá con atención personalizada.</strong>
           <p>
-            Esta es una tienda de demostración. El catálogo y sus ilustraciones
-            son ficticios. No se realizan cobros.
+            Elegí tus productos y coordiná la entrega con nuestro equipo.
+            Te informamos el costo de envío antes del pago.
           </p>
         </div>
       </div>
       <div className="container footer-bottom">
         <span>
-          © {new Date().getFullYear()} Órbita · Proyecto en desarrollo
+          © {new Date().getFullYear()} Órbita
         </span>
         <span>Argentina · Precios en pesos</span>
       </div>
@@ -167,16 +208,10 @@ export function CartDrawer({ products }: { products: Product[] }) {
       };
     }
   }, [cart.open]);
-  const lines = cart.items.map((item) => {
-    const product = products.find((p) =>
-      p.variants.some((v) => v.id === item.variantId),
-    );
-    return {
-      item,
-      product,
-      variant: product?.variants.find((v) => v.id === item.variantId),
-    };
-  });
+  const review = useCartReview(cart.items, products, cart.open);
+  const lines = reviewCart(cart.items, review.products);
+  const invalid = lines.some((line) => !!line.issue);
+  const pricesChanged = lines.some((line) => line.priceChanged);
   const total = lines.reduce(
     (n, l) => n + (l.variant?.priceCents ?? 0) * l.item.quantity,
     0,
@@ -206,7 +241,7 @@ export function CartDrawer({ products }: { products: Product[] }) {
           </button>
         </div>
         <div className="drawer-body">
-          {!lines.length ? (
+          {review.checking && !review.products.length ? <p role="status">Recuperando los artículos de tu carrito…</p> : !lines.length ? (
             <div className="empty-state">
               <ShoppingBag size={42} />
               <h3>Acá empieza algo lindo</h3>
@@ -216,14 +251,10 @@ export function CartDrawer({ products }: { products: Product[] }) {
               </button>
             </div>
           ) : (
-            lines.map(({ item, product, variant }) => (
+            lines.map(({ item, product, variant, issue, available, priceChanged }) => (
               <div className="cart-line" key={item.variantId}>
                 {product && (
-                  <ProductArt
-                    kind={product.artwork}
-                    tone={product.tone}
-                    label={`Ilustración de ${product.name}`}
-                  />
+                  <ProductPhoto product={product} variantId={variant?.id} />
                 )}
                 <div>
                   <strong>{product?.name ?? "Producto no disponible"}</strong>
@@ -231,12 +262,14 @@ export function CartDrawer({ products }: { products: Product[] }) {
                     {variant?.color} · {variant?.label}
                   </small>
                   <b>
-                    {formatMoney((variant?.priceCents ?? 0) * item.quantity)}
+                    {variant ? formatMoney(variant.priceCents * item.quantity) : "No disponible"}
                   </b>
+                  {issue && <p className="cart-line-warning" role="alert">{issue}{available > 0 && item.quantity > available && <button type="button" className="text-button" onClick={() => cart.setQuantity(item.variantId, available, available)}>Ajustar a {available}</button>}</p>}
+                  {priceChanged && <p className="cart-line-warning">El precio cambió desde que lo agregaste.</p>}
                   <div className="quantity">
                     <button
                       aria-label={`Quitar una unidad de ${product?.name}`}
-                      disabled={item.quantity <= 1}
+                      disabled={item.quantity <= 1 || !variant || available < 1}
                       onClick={() =>
                         cart.setQuantity(
                           item.variantId,
@@ -282,17 +315,14 @@ export function CartDrawer({ products }: { products: Product[] }) {
           <div className="drawer-summary">
             <div>
               <span>Subtotal</span>
-              <strong>{formatMoney(total)}</strong>
+              <strong>{review.checking ? "Comprobando…" : invalid ? "Revisá tu selección" : formatMoney(total)}</strong>
             </div>
             <p>Entrega y disponibilidad se revisan en el siguiente paso.</p>
-            <Link
-              className="button full"
-              href="/checkout"
-              onClick={() => cart.setOpen(false)}
-            >
-              Revisar mi compra
-            </Link>
-            <small>Modo demostración · No se realizan cobros</small>
+            {review.checking && <p role="status">Comprobando precios y disponibilidad…</p>}
+            {review.error && <p role="alert">{review.error} <button type="button" className="text-button" onClick={review.retry}>Reintentar</button></p>}
+            {pricesChanged && <button type="button" className="text-button" onClick={() => cart.acceptPrices(lines.flatMap((line) => line.variant ? [{ variantId: line.variant.id, unitPriceCents: line.variant.priceCents }] : []))}>Aceptar precios actualizados</button>}
+            {invalid || pricesChanged || review.checking || review.error ? <button className="button full" disabled>Revisá el carrito para continuar</button> : <Link className="button full" href="/checkout" onClick={() => cart.setOpen(false)}>Revisar mi compra</Link>}
+            <small>La disponibilidad se confirma al crear el pedido.</small>
           </div>
         )}
       </div>

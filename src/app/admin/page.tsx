@@ -5,6 +5,8 @@ import { demoProducts } from "@/lib/catalog-data";
 import { adminAccess } from "@/lib/admin-access";
 import { AdminEditor } from "@/components/admin-editor";
 import type { EditableProduct } from "@/lib/admin-schema";
+import { editableProduct } from "@/lib/admin-products";
+import { imageStorageConfigured } from "@/lib/image-storage";
 
 export const metadata = { title: "Administración" };
 export default async function Admin() {
@@ -19,11 +21,19 @@ export default async function Admin() {
       category: p.category,
       active: true,
       featured: p.featured,
+      isDemo: true,
+      weightGrams: p.weightGrams, widthCm: p.widthCm, heightCm: p.heightCm, depthCm: p.depthCm,
+      images: [],
+      imageLibrary: [],
+      instagramUrl: null,
+      relatedMode: p.relatedMode ?? "AUTO",
+      relatedProductIds: p.relatedProductIds ?? [],
       version: "2026-11-23T00:00:00.000Z",
       reserved: {},
       variants: p.variants.map(
         ({
           id,
+          sku,
           color,
           label,
           priceCents,
@@ -34,6 +44,8 @@ export default async function Admin() {
           leadDays,
         }) => ({
           id,
+          sku,
+          active: true,
           color,
           label,
           priceCents,
@@ -53,10 +65,10 @@ export default async function Admin() {
           <h1>Administración protegida</h1>
           <p>
             {access.status === "unconfigured"
-              ? "Falta configurar Clerk en .env.local. No ingreses claves en el chat."
+              ? "El acceso al panel todavía no está disponible. Contactá al responsable de la tienda."
               : access.status === "signed-out"
                 ? "Ingresá con tu cuenta de administrador."
-                : "Tu cuenta no tiene permiso administrativo. El titular debe incluir tu ID en ADMIN_USER_IDS."}
+                : "Tu cuenta no tiene acceso a este panel. Solicitá autorización al responsable de la tienda."}
           </p>
           <Link className="button" href="/admin/ingresar">
             Acceso administrativo
@@ -65,44 +77,16 @@ export default async function Admin() {
       );
     const { getDb } = await import("@/lib/db");
     const records = await getDb().product.findMany({
-      include: { variants: { orderBy: { sku: "asc" } } },
+      include: {
+        variants: { orderBy: { sku: "asc" } },
+        images: { orderBy: [{ published: "desc" }, { position: "asc" }, { createdAt: "asc" }] },
+      },
       orderBy: { name: "asc" },
     });
-    products = records.map((p) => ({
-      id: p.id,
-      slug: p.slug,
-      name: p.name,
-      description: p.description,
-      category: p.category as EditableProduct["category"],
-      active: p.active,
-      featured: p.featured,
-      version: p.updatedAt.toISOString(),
-      reserved: Object.fromEntries(p.variants.map((v) => [v.id, v.reserved])),
-      variants: p.variants.map(
-        ({
-          id,
-          color,
-          label,
-          priceCents,
-          stock,
-          sourcing,
-          supplierConfirmed,
-          supplierAvailable,
-          leadDays,
-        }) => ({
-          id,
-          color,
-          label,
-          priceCents,
-          stock,
-          sourcing,
-          supplierConfirmed,
-          supplierAvailable,
-          leadDays,
-        }),
-      ),
-    }));
+    products = records.map(editableProduct);
   }
+  const published = products.filter((product) => product.active).length;
+  const hidden = products.length - published;
   return (
     <main id="contenido" className="container admin-page">
       <div className="section-title">
@@ -110,10 +94,10 @@ export default async function Admin() {
           <span className="eyebrow">PANEL DE PRODUCTOS</span>
           <h1>Tu catálogo, en orden.</h1>
           <p>
-            {products.length} productos ·{" "}
+            {products.length} {products.length === 1 ? "producto" : "productos"} ·{" "}
             {demo
-              ? "Borradores de demostración"
-              : "Edición autenticada en PostgreSQL"}
+              ? "Edición local"
+              : `${published} ${published === 1 ? "publicado" : "publicados"} · ${hidden} ${hidden === 1 ? "oculto" : "ocultos"}`}
           </p>
         </div>
         {!demo && <UserButton />}
@@ -121,11 +105,11 @@ export default async function Admin() {
       <div className="callout">
         <p>
           {demo
-            ? "Podés probar los formularios sin cuenta. Guardar conserva un borrador en este navegador; no modifica el catálogo público ni la base de datos."
-            : "Los cambios requieren autorización administrativa y quedan registrados. El stock físico no puede ser inferior a las reservas."}
+            ? "Probá los formularios y guardá borradores en este navegador. Los cambios de prueba no se publican en la tienda."
+            : "Actualizá fotos, precios y existencias. Publicá los productos cuando estén listos para vender."}
         </p>
       </div>
-      <AdminEditor products={products} demo={demo} />
+      <AdminEditor products={products} demo={demo} uploadsEnabled={imageStorageConfigured()} />
     </main>
   );
 }

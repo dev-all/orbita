@@ -215,10 +215,10 @@ Hasta integrar Mercado Libre, registrar sus ventas manualmente en el panel o sep
 | Catálogo | Veinte productos, cuarenta variantes, búsqueda, filtros y ficha | Ver informe técnico |
 | Carrito | Persistencia local y revisión de cantidades/precios en servidor | Ver informe técnico |
 | Checkout | Cotización simulada; no cobra, reserva ni crea pedidos | Prueba local; integración real pendiente |
-| Administración | Editor de variantes existentes, borradores locales y guardado transaccional con auditoría | Pruebas locales aprobadas; acceso externo Clerk y Neon pendiente |
-| PostgreSQL | Esquema Prisma, seed protegido y migraciones | Seed probado dos veces en PGlite efímero; Neon pendiente de conexión |
+| Administración | Editor de variantes existentes, borradores locales y guardado transaccional con auditoría | Acceso y guardado real confirmados por el titular; fotos confirmadas por el titular; alta de productos y variantes implementada |
+| PostgreSQL | Esquema Prisma, seed protegido y migraciones | Neon conectado; seis migraciones aplicadas, sin repetir el seed |
 | Docker | Dockerfile, Compose e [instructivo para principiantes](docs/DESPLIEGUE_DOCKER.md) | Motor local inactivo; imagen sin validar |
-| Integraciones | Clerk instalado, lista de administradores y guía de Neon; pagos bloqueados | Verificar Clerk y Neon con cuentas reales; Mercado Pago y Correo pendientes |
+| Integraciones | Clerk instalado, lista de administradores y guía de Neon; pagos bloqueados | Clerk, Neon y Cloudinary configurados; Mercado Pago y Correo pendientes |
 
 Los resultados concretos de los comandos y las limitaciones se conservan en [validaciones](docs/VALIDACIONES.md). El prototipo no equivale a una tienda habilitada para vender.
 
@@ -236,10 +236,91 @@ Actualizar estados, dependencias y fechas al cerrar cada hito. Registrar aquí l
 
 Trece pruebas automáticas y cinco escenarios de persistencia en PGlite efímero aprobados. El guardado y recuperación de borrador se probaron en navegador. La autenticación externa y las escrituras en Neon quedan pendientes de completar las variables locales; no se crearon cuentas ni se inventaron claves. Seguir [configuración de Neon y Clerk](docs/CONFIGURAR_NEON_CLERK.md).
 
-La paleta actual de Órbita fue confirmada; el nombre continúa provisional. Alta de productos y variantes, imágenes, proveedores, pedidos de WhatsApp y reservas de compra siguen en el alcance pendiente de T06.
+La paleta actual de Órbita fue confirmada; el nombre continúa provisional. El alta de productos y variantes ya está implementada. Proveedores y reservas para abastecimiento bajo pedido siguen pendientes; los pedidos de WhatsApp con reserva de stock propio ya están implementados. El módulo de fotos se incorporó el 27 de noviembre; falta configurar y comprobar su almacenamiento externo.
 
 ## Neon conectado
 
 Se verificaron las dos conexiones de la misma base, sin registrar credenciales. La rama denominada production se usa por ahora como desarrollo por decisión del titular. Se aplicaron las tres migraciones y el seed: veinte productos, cuarenta variantes y tres pedidos ficticios. CATALOG_SOURCE=database quedó activado únicamente en .env.local, que está excluido de Git.
 
-Las tablas de catálogo y auditoría están presentes. Se añadió un ajuste optativo de red para Node en esta computadora, manteniendo TLS. Próximo requisito externo: configurar Clerk y ADMIN_USER_IDS para habilitar la edición real del panel.
+Las tablas de catálogo y auditoría están presentes. Se añadió un ajuste optativo de red para Node en esta computadora, manteniendo TLS. Clerk y ADMIN_USER_IDS ya están configurados. El titular confirmó ingreso y guardado real desde el panel.
+
+
+## Fotos y videos de productos
+
+27 de noviembre de 2026: el panel incorpora hasta ocho fotos por producto, portada por orden, descripción y selección de variante. Cloudinary sirve los archivos y PostgreSQL conserva sus referencias; la arquitectura permite mantener el proveedor al migrar a un VPS. El titular configuró Cloudinary y confirmó el funcionamiento de la gestión de imágenes. La carga externa requiere su configuración y una prueba de subida, publicación y recuperación; no se considera verificada por las pruebas locales.
+
+Cada producto también admite un enlace a un reel o publicación de Instagram. Se abre en una pestaña nueva, sin reproductor incrustado ni claves de Meta. La configuración y el uso se describen en [Fotos e Instagram](docs/CONFIGURAR_NEON_CLERK.md#fotos-e-instagram).
+
+La migración ProductImage no modifica el catálogo existente. Las fotos retiradas se conservan para recuperación. Quedan pendientes limpieza física de archivos sin uso, respaldo de medios y validación real del módulo con la cuenta del titular. También se mejoraron las notificaciones del panel con cierre, estados de error y confirmación del producto actualizado.
+
+
+## Alta de productos y carga navideña
+
+27 de noviembre de 2026: Nuevo producto crea una ficha oculta y su primera variante, con URL estable, stock inicial y auditoría. El editor permite agregar variantes, modificar SKU, precio y existencias, y ocultarlas conservando historial y reservas. Los SKU son únicos en toda la tienda sin distinguir mayúsculas. El catálogo público excluye variantes ocultas y productos sin variantes disponibles para mostrar.
+
+La publicación de productos reales requiere foto, datos del paquete y precios positivos de variantes visibles. Los borradores admiten precio y paquete pendientes; no se ofrecen gratuitamente ni aparecen en la tienda. Para ocultar un artículo existente se desmarca Publicado y se guarda.
+
+Por pedido del titular se cargaron cincuenta propuestas de surtido navideño como borradores ocultos: doce de vajilla, quince de mesa, quince de cocina y ocho de organización. No son un ranking comprobado de ventas ni un inventario disponible. Se conservaron las veinte fichas y las imágenes anteriores. La base contiene setenta productos después de la carga, con cincuenta nuevos pendientes de precio, proveedor, características y fotografías reales.
+
+Seguir [Crear productos y administrar variantes](docs/CONFIGURAR_NEON_CLERK.md#crear-productos-y-administrar-variantes) y completar [la hoja de trabajo navideña](data/catalogo-navidad-50.csv). Pedidos y reservas de stock propio ya están implementados; el hito siguiente es integrar y conciliar Mercado Pago antes de habilitar cobros automáticos. La limpieza física de imágenes y los respaldos continúan pendientes.
+
+
+## Pedidos y reservas de stock propio
+
+27 de noviembre de 2026: se incorporó `/admin/pedidos` con creación de pedidos de WhatsApp, datos de cliente y entrega, costos de envío acordados, vencimientos e historial. Los precios y condiciones se conservan al crear. Las reservas son atómicas y los reintentos no duplican efectos. El inventario reservado no puede venderse a otro pedido ni sobrescribirse desde un editor desactualizado.
+
+El circuito operativo es pendiente de pago, pago registrado, preparación, despacho y entrega. Los pagos tardíos pasan a revisión para asignar stock disponible o gestionar una devolución. La cancelación antes del despacho libera o restituye unidades según corresponda; una devolución de dinero queda señalada hasta registrarse como verificada en Mercado Pago. No se ejecutan movimientos de dinero desde este módulo.
+
+La sexta migración agrega estado de reserva, versión, claves de solicitud e historial de pedidos; el email del cliente es opcional y se conservan los datos anteriores. Las tres muestras antiguas no se convierten en reservas reales. La creación bajo pedido, los despachos parciales, las devoluciones físicas después del despacho y la facturación continúan pendientes.
+
+Los vencimientos tienen revisión desde el panel, un proceso local/VPS y una ruta protegida para programarlos en otro hosting. Su configuración y el circuito de prueba están en [Pedidos de WhatsApp y reservas](docs/CONFIGURAR_NEON_CLERK.md#pedidos-de-whatsapp-y-reservas). Mercado Pago automático, Correo y correos transaccionales siguen como dependencias externas.
+
+## Optimización y solicitudes de tienda — 28 de noviembre de 2026
+
+El catálogo muestra precios con centavos y selecciona una variante disponible. Los artículos con varias presentaciones llevan a elegirla antes de agregar. Los filtros se conservan en la dirección de la página. El carrito vuelve a consultar precios y disponibilidad, señala productos retirados y exige aceptar precios modificados.
+
+El panel tiene navegación propia, sin el carrito de clientes. El editor incorpora guardado visible, avisos por campo y confirmación al cambiar de ficha o salir mediante enlaces con cambios pendientes. Recargar o cerrar la página activa el aviso del navegador. El botón Atrás del navegador dentro de la aplicación todavía requiere revisión específica: no se presenta como protegido por completo.
+
+Se incorporó una solicitud de compra real sin cobro automático: selección → datos de entrega → reserva de dos horas → envío a cotizar → confirmación del costo por el operador → pendiente de pago. El operador usa Pedidos para confirmar el envío; la reserva se renueva otras dos horas. El cliente consulta el estado mediante un enlace privado, sin exponer teléfono ni domicilio en ese comprobante. No se envía todavía un mensaje automático de WhatsApp ni un correo.
+
+La séptima migración `20261128000000_store_checkout` conserva los datos anteriores y agrega la cotización pendiente, el acceso privado y el límite de solicitudes. En desarrollo se activó `PUBLIC_CHECKOUT_ENABLED=true`; las plantillas lo mantienen desactivado. Solo se aceptan productos reales, publicados, con precio y stock propio disponibles. Las muestras y los borradores navideños no generan ventas reales.
+
+Próximos pasos en orden: completar una ficha comercial real y verificar visualmente el recorrido; integrar Mercado Pago en prueba con conciliación; obtener acceso de Correo Argentino para cotización automática; completar facturación, mensajes transaccionales, respaldo y pruebas operativas; preparar el lanzamiento. El envío sigue requiriendo una cotización del operador hasta disponer de una integración comprobada con el transportista.
+
+## Catálogo comercial y optimización operativa — 28 de noviembre de 2026
+
+El titular confirmó que los productos existentes son reales. Esta decisión reemplaza su clasificación anterior como muestras. Se quitaron la marca interna y el aviso añadido por el seed a veinte fichas, con auditoría. Se conservaron precios, stock, fotos, estados de publicación y características existentes; no se publicaron automáticamente los cincuenta borradores incompletos. Los pedidos históricos de prueba siguen separados y no se convirtieron en ventas.
+
+La tienda, las fichas y la ayuda ya no presentan los productos como ficticios. Cuando falta una foto, se informa únicamente que está pendiente. La ayuda explica el uso de los datos de entrega. Se retiró el cierre simulado y su endpoint devuelve 410; las solicitudes reales conservan cotización de envío previa al pago.
+
+La reserva inicial configurable es de 24 horas (STORE_RESERVATION_MINUTES=1440) y la reserva posterior a confirmar el envío es de dos horas (PAYMENT_RESERVATION_MINUTES=120). El comprobante muestra la fecha exacta de vencimiento. No se prometió un horario de atención inexistente. Retomar solicitud está disponible para reservas vencidas sin pagos: exige confirmación del cliente, artículos publicados, precios iguales a los acordados y stock suficiente. Si cambió un precio, se exige una nueva solicitud acordada con el cliente. La renovación queda auditada y no duplica reservas.
+
+Pedidos incorpora reservas próximas a vencer, estado del proceso de liberación y contacto por WhatsApp con mensaje preparado. El operador revisa y envía el mensaje desde WhatsApp; la aplicación no lo envía automáticamente. La octava migración agrega OperationHealth y un índice para limpiar límites vencidos. El indicador distingue revisiones del panel de un proceso automático: abrir el panel no hace aparecer como activo un proceso detenido.
+
+El carrito vuelve a comprobarse al abrirlo, al volver a la pestaña y cada minuto mientras esté visible. Solo se consultan los productos involucrados y se envían campos públicos explícitos. Checkout y comprobante dejaron de depender de cargar el catálogo completo. La recuperación busca la solicitud anterior antes de repetirla y tras una respuesta interrumpida; solo se conserva un identificador privado y la firma de los artículos en la sesión, sin persistir los datos del cliente.
+
+Los límites de solicitudes se aplican por navegador y, detrás de un proxy configurado, también por dirección de origen. En desarrollo hay un techo general adicional. La recepción de nuevas solicitudes en producción queda pausada si no hay un proxy confiable configurado: no activar CHECKOUT_TRUST_PROXY hasta comprobar que reemplaza los encabezados de origen. Se mantiene la protección contra solicitudes de otros sitios.
+
+Se añadió protección de Atrás/Adelante para las entradas internas registradas desde la carga de la aplicación, conservando el estado del enrutador. El cierre o salida a otro documento sigue usando el aviso del navegador. Verificar también en los navegadores y teléfonos que se usarán para operar.
+
+Siguen pendientes de integración externa: cobros automáticos de Mercado Pago, tarifas de Correo Argentino, facturación y mensajes transaccionales. Antes de ventas abiertas, verificar respaldo/restauración y políticas de atención y datos. El mantenimiento local requiere mantener activo el proceso de vencimientos; la supervisión del panel no sustituye el programador del alojamiento.
+
+## Estabilidad del desarrollo local
+
+28 de noviembre de 2026: se diagnosticó un bucle de recarga del navegador provocado por reinicios HMR de un chunk de entrada sin cambios de código. Regenerar el estado de desarrollo eliminó las órdenes repetidas; se desactivó la caché persistente de Turbopack solo para desarrollo para evitar reutilizar ese estado. Los temporales anteriores quedaron respaldados dentro de .next. Las comprobaciones de inicio/catálogo, tipos y lint aprobaron. Si una pestaña estaba abierta durante el reinicio, actualizarla una vez con Ctrl+F5 para descartar archivos anteriores. Ver evidencia y límites de la observación en docs/VALIDACIONES.md.
+
+## Guardado de productos con latencia
+
+28 de noviembre de 2026: el guardado administrativo pasó del límite implícito de cinco segundos a un máximo explícito de treinta segundos, después de reproducir el vencimiento con una prueba aislada. Se evitan escrituras repetidas de fotos y variantes sin modificaciones, conservando la protección del inventario y el historial. El nuevo chequeo npm run test:admin-save:db usa el servicio con su configuración real y simula una conexión lenta; los chequeos anteriores con transacción externa no detectaban este caso. Si vence una operación, conservar el formulario y reintentar; las fotos ya subidas permanecen en la biblioteca. Ver evidencia en docs/VALIDACIONES.md.
+
+## Recuperación ante cortes de conexión
+
+28 de noviembre de 2026: se distinguió el vencimiento de apertura de una conexión del vencimiento de una transacción de edición. El catálogo reintenta una sola lectura ante un corte transitorio y deja de intentarlo si vuelve a fallar. La pantalla de error solicita nuevamente los datos al pulsar Intentar de nuevo. Las operaciones que guardan, reservan o cobran no se repiten automáticamente. Se conservan TLS y las credenciales actuales. No se atribuyó el corte a suspensión de Neon sin evidencia; las comprobaciones posteriores de conexión funcionaron. Ver medidas, pruebas y límites en docs/VALIDACIONES.md.
+
+## Campañas en la cabecera
+
+28 de noviembre de 2026: el bloque principal del inicio es un carrusel independiente de la franja de beneficios. Incluye tres campañas editoriales, controles de navegación, teclado, deslizamiento táctil y reproducción automática opcional. No cambia precios ni aplica descuentos. La campaña de Navidad deja de seleccionarse al vencer su fecha. Configuración inicial en src/lib/campaigns.ts; la gestión de campañas e imágenes desde el panel queda pendiente de la preferencia consultada al titular. La revisión de escritorio en Chrome aprobó y las pruebas automatizadas contemplan vigencia y navegación.
+
+## Búsqueda directa de productos
+
+28 de noviembre de 2026: el buscador de la cabecera abre /buscar?q=... y presenta directamente la grilla de coincidencias, sin campañas ni secciones de descubrimiento encima. Conserva la consulta visible, permite filtrar por categoría, disponibilidad y precio, e informa cuando no hay coincidencias. Una búsqueda vacía muestra todos los productos publicados. Los enlaces anteriores /?q=... se redirigen conservando los filtros. No cambia datos del catálogo.

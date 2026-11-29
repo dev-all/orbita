@@ -14,7 +14,8 @@ export function getDb() {
     adapter: new PrismaPg({
       connectionString: process.env.DATABASE_URL,
       max: 5,
-      connectionTimeoutMillis: 10000,
+      connectionTimeoutMillis: 15000,
+      idleTimeoutMillis: 30000,
     }),
   });
   singleton = client;

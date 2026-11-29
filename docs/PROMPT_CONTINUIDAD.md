@@ -48,9 +48,9 @@ NEON YA CONECTADO
 - El seed tiene apertura previa de conexión, maxWait 20 s y timeout 120 s para la carga remota inicial.
 
 SERVICIOS Y PENDIENTES
-- Clerk seguía sin claves ni ADMIN_USER_IDS en el último estado comprobado. Está instalado y preparado en código, pero el login externo y la edición autenticada con una cuenta real todavía no fueron verificados.
+- Clerk y ADMIN_USER_IDS están configurados en la PC original. El usuario autorizado se comprobó mediante la API y el titular confirmó login y guardado real. Las claves deben completarse privadamente en cada PC.
 - Se propuso usar Continuar con Google mediante Clerk. El usuario estaba evaluando esa opción; no asumir que ya habilitó Google ni cambiar de proveedor de autenticación por iniciativa propia.
-- Gestión de imágenes todavía pendiente: el panel NO permite subir fotos. Se acordó como siguiente módulo propuesto subir JPEG/PNG/WebP, varias fotos, portada, orden, texto alternativo y asociación a variantes. Almacenamiento de archivos separado de PostgreSQL; el proveedor no está elegido ni configurado.
+- Módulo de imágenes implementado con Cloudinary: JPG/PNG/WebP, hasta ocho fotos, portada por orden, texto alternativo y variante. ProductImage registra cargas disponibles y publicadas; guardar el producto publica la selección. Cuarta migración 20261127000000_product_images aplicada en la base compartida. Cloudinary configurado en la PC original: el titular confirmó que la gestión de imágenes funciona. Al completar las claves fue necesario reiniciar Next para actualizar remotePatterns; la misma foto luego respondió HTTP 200 desde el optimizador. Las fotos retiradas se conservan para recuperar; no hay borrado físico automático. Campo Instagram admite enlace de reel/publicación que abre otra pestaña. Consultar CONFIGURAR_NEON_CLERK.md.
 - Faltan reservas y pedidos reales, integración completa de Mercado Pago, webhooks idempotentes, Correo, correos transaccionales, políticas y circuito de facturación.
 - Los productos, precios, existencias y pedidos de muestra no son información comercial real.
 
@@ -81,3 +81,26 @@ REGLAS
 - El repo de Sonny Sangha solo se usó como referencia funcional; su código no es la base comercial del proyecto.
 - El usuario prefiere que avances sin confirmaciones repetidas para trabajo reversible ya autorizado. Pedí solamente datos o decisiones que realmente falten, sin detener tareas independientes.
 ```
+
+
+ACTUALIZACIÓN DE CATÁLOGO DEL 27 DE NOVIEMBRE
+- Implementados Nuevo producto (siempre oculto), alta de variantes, SKU único sin distinguir mayúsculas, publicación con validación de fotos/precio/paquete y ocultamiento sin borrar historial ni reservas.
+- Quinta migración: 20261127001000_catalog_management, aplicada en Neon. Agrega Variant.active, índice único lower(sku) y permite paquete cero solamente en borradores ocultos.
+- A pedido del titular se agregaron 50 propuestas navideñas ocultas, con precio/stock cero y características pendientes. No hay ranking de ventas comprobado. Son 70 productos totales al terminar la carga; conservar las 20 fichas y fotos anteriores.
+- Datos en src/lib/christmas-catalog.ts; hoja de trabajo data/catalogo-navidad-50.csv; seed protegido npm run db:seed:christmas omite los IDs existentes y no publica ni sobrescribe datos.
+- Ya no asumir que el panel solo edita variantes existentes. Leer CONFIGURAR_NEON_CLERK.md para creación, publicación y carga navideña. Próximo módulo: pedidos y reservas antes de Mercado Pago.
+
+
+ACTUALIZACIÓN DE PEDIDOS Y RESERVAS
+- Implementado `/admin/pedidos`, con autorización en cada lectura y acción, creación WhatsApp, reservas de stock propio, pagos y devoluciones registrados manualmente, preparación, despacho, entrega, cancelación, vencimiento y revisión de pagos tardíos.
+- Sexta migración 20261127002000_orders_reservations aplicada. Customer.email ahora es opcional. No modificar ni convertir las tres muestras originales: son de consulta y reservationStatus NONE.
+- Registro manual en el panel no ejecuta ni valida automáticamente operaciones en Mercado Pago; no hay mensajes automáticos de WhatsApp.
+- Reserva atómica, solicitud idempotente y bloqueo de pedido. Las modificaciones de inventario también invalidan Product.updatedAt para impedir que el editor restaure un stock viejo.
+- Procesamiento de vencimientos: panel visible cada minuto; npm run orders:watch para proceso continuo local/VPS; npm run orders:expire para una pasada; GET protegido /api/internal/reservations/expire para otro programador. CRON_SECRET queda pendiente si se elige la ruta HTTP. No asumir que ya hay cron externo ni que el proceso continúa con esta PC apagada.
+- Probar con artículos de muestra mediante Pedido de prueba, solo en desarrollo. No se mezclan artículos reales y ficticios. Solo stock propio; pedidos de proveedor, edición posterior de líneas, pagos parciales y devoluciones físicas quedan pendientes.
+- npm run test:orders:db comprueba concurrencia real y retira sus propios fixtures. Usar datos ficticios en desarrollo. Leer CONFIGURAR_NEON_CLERK.md para el flujo completo y docs/VALIDACIONES.md para los resultados.
+- Próximo hito: integración y conciliación de Mercado Pago, con webhooks verificados, sin habilitar cobros reales antes de las pruebas.
+
+Actualización del 28 de noviembre: existen siete migraciones. Aplicar migraciones y generar el cliente al retomar. El carrito comprueba precios/stock; las solicitudes web reservan stock propio por dos horas con envío pendiente de cotizar. El operador confirma el envío desde Pedidos antes del registro manual del pago. PUBLIC_CHECKOUT_ENABLED está activado solo en el entorno local actual; las plantillas quedan desactivadas. CHECKOUT_TRUST_PROXY permanece false localmente. No habilitarlo sin comprobar el proxy. Mercado Pago automático y Correo automático siguen pendientes. Consultar la guía central y CONFIGURAR_NEON_CLERK para el circuito. No afirmar que los avisos de cambios cubren el botón Atrás interno ni que se realizó una revisión visual autenticada si no se efectuó.
+
+Actualización posterior del 28 de noviembre: el titular confirmó que los productos son reales. Se quitaron etiquetas internas y textos de demostración del catálogo comercial, sin modificar sus precios, stock, fotos ni publicación. Son ocho migraciones. Reserva inicial configurable de 1440 minutos; posterior al envío, 120. El panel permite retomar reservas vencidas sin pagos, controla la ejecución automática, filtra próximas a vencer y prepara mensajes de WhatsApp sin enviarlos. Checkout/comprobante no cargan todo el catálogo. Producción requiere proxy confiable para recibir solicitudes. El carrito se revisa al volver a la pestaña. Leer el último apartado de la guía central para reemplazar decisiones anteriores sobre productos de muestra y plazos. No convertir pedidos históricos de prueba en ventas.

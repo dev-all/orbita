@@ -1,42 +1,48 @@
 # Órbita tienda
 
-Primera base funcional de una tienda propia para Argentina. Órbita es una identidad provisional. Incluye veinte productos ficticios, cuarenta variantes, filtros, carrito persistente, cotización simulada y un editor administrativo con borradores locales y acceso real preparado con Clerk.
+E-commerce propio para Argentina, con catálogo conectado, administración autenticada, fotos, variantes, carrito y pedidos con reserva de stock. El titular confirmó que los productos son reales. La base actual conserva setenta fichas; las incompletas permanecen ocultas hasta completar sus datos.
 
 ## Arrancar en Windows
 
-Requisitos: Node.js 24 LTS, npm y Git. Docker es opcional para el desarrollo inicial.
+Requisitos: Node.js compatible con package.json, npm y Git. Docker es opcional para desarrollar.
+
+Si ya existe .env.local, conservarlo. En otra computadora, recuperar sus valores por un canal privado y seguir docs/CONTINUAR_EN_OTRA_PC.md.
 
 ```powershell
 cd E:\2026\Ecommerce
 npm ci
-Copy-Item .env.example .env.local
+npm run db:deploy
 npm run db:generate
 npm run dev
 ```
 
-Si `.env.local` ya existe, conservarlo en lugar de copiar encima. Abrir la URL Local que imprima Next.js, normalmente `http://localhost:3000`. Por defecto el catálogo proviene de un archivo de demostración; no requiere cuentas ni conexión a PostgreSQL. Los datos ficticios son los mismos que usa el seed.
+En una segunda terminal ejecutar `npm run orders:watch` para revisar vencimientos. Abrir la URL Local que imprima Next.js, normalmente http://localhost:3000. El catálogo conectado usa CATALOG_SOURCE=database. No ejecutar seeds sobre la base comercial existente.
 
 ## Qué funciona
 
-- Catálogo de veinte productos, búsqueda, filtros y ordenamiento.
-- Ficha con variantes y disponibilidad de stock propio o bajo pedido.
-- Carrito con persistencia local y cantidades limitadas por variante.
-- Revisión en servidor de cantidades, disponibilidad y precios del catálogo.
-- Simulación del envío, sin recopilar datos personales ni cobrar.
-- Editor `/admin` con borradores locales de prueba y edición en PostgreSQL protegida por Clerk y ADMIN_USER_IDS.
-- Modelo Prisma, migración inicial y seed protegido para PostgreSQL.
-- Exportación CSV con cuarenta variantes y plantilla de catálogo real.
+- Catálogo, búsqueda y filtros conservados en la dirección de la página.
+- Productos, variantes, fotos e Instagram administrados con acceso autorizado.
+- Carrito persistente con actualización de precios y disponibilidad.
+- Solicitudes web y pedidos de WhatsApp con reserva atómica de stock propio.
+- Envío a cotizar antes del pago; comprobante privado sin domicilio ni contacto.
+- Reactivación de reservas vencidas sin pagos, previa confirmación y revisión de precios/stock.
+- Registro manual de pagos, preparación, despacho, seguimiento, cancelación y devolución.
+- Reservas próximas a vencer y supervisión de la ejecución automática.
+- Preparación de mensajes de WhatsApp para revisión y envío por el operador.
+- Protección de cambios pendientes, controles de versiones e historial.
 - Configuración standalone, Docker y guías de despliegue.
 
 ## Qué sigue pendiente
 
-La aplicación todavía no está habilitada para ventas. Falta configurar y verificar Clerk y Neon con tus cuentas; también quedan reservas de pedidos y vencimientos, creación de pedidos reales, integración de Mercado Pago, validación del webhook, Correo Argentino real, correos, facturación, políticas y catálogo comercial. El endpoint de Mercado Pago devuelve 503 deliberadamente: no afirma haber procesado una notificación.
+Mercado Pago automático y sus notificaciones verificadas, tarifas automáticas de Correo, facturación, mensajes transaccionales, políticas comerciales y validación del respaldo/restauración. Los cobros automáticos continúan desactivados; el webhook devuelve 503 hasta integrar su verificación.
 
-No se entrega una integración falsa ni se usa un botón de pago decorativo. En modo `database`, el checkout permanece bloqueado; la administración requiere claves de Clerk válidas y un usuario incluido en ADMIN_USER_IDS. Consultar la guía de configuración.
+La publicación debe configurar el proxy confiable y el programador de vencimientos. Consultar GUIA_CENTRAL.md y docs/CONFIGURAR_NEON_CLERK.md. La reserva inicial dura 24 horas y, luego de confirmar el envío, dos horas; ambos plazos son configurables.
 
-## Conectar Neon Free
+## Inicializar una base nueva en Neon
 
-1. Crear un proyecto de desarrollo en Neon y obtener sus conexiones. No usar la base de producción.
+Esta sección se usa exclusivamente para una base nueva y vacía. La base existente ya está configurada: aplicar migraciones y conservar datos; no ejecutar el seed.
+
+1. Crear un proyecto de desarrollo en Neon y obtener sus conexiones.
 2. Completar `DATABASE_URL` con la conexión pooled y `DIRECT_URL` con la conexión directa del mismo proyecto. Mantener los parámetros TLS provistos por Neon.
 3. Mantener `APP_ENV=development` y ejecutar:
 
@@ -89,3 +95,32 @@ git push -u origin feat/local-setup
 ```
 
 Reemplazar el marcador antes de ejecutar. Los secretos se guardan en archivos `.env` ignorados por Git. No subirlos al remoto ni incluirlos en una imagen Docker.
+
+
+## Fotos y enlaces de Instagram
+
+El editor admite hasta ocho fotos por producto, portada por orden, descripción y asociación a variantes. El catálogo, el carrito y la ficha muestran las fotos guardadas; sin fotos conservan las ilustraciones de muestra. Un enlace a un reel o publicación agrega el botón Ver video en Instagram, que abre otra pestaña.
+
+Configurar Cloudinary y seguir los pasos de [Fotos e Instagram](docs/CONFIGURAR_NEON_CLERK.md#fotos-e-instagram). La carga real depende de las claves del titular. Subir no publica: guardar el producto confirma la selección. Las fotos retiradas permanecen disponibles para recuperarlas.
+
+
+## Crear el catálogo propio
+
+En el editor de cada producto, **Quedan bien juntos** permite conservar las sugerencias automáticas por categoría, elegir y ordenar hasta cuatro complementos de cualquier categoría, u ocultar la sección. Guardar cambios publica esta configuración junto con la ficha. Los productos ocultos o sin opciones disponibles no se recomiendan. En modo manual se respeta el orden y no se rellenan lugares con sugerencias automáticas; una selección vacía oculta el bloque. Cambiar de modo conserva la selección manual.
+
+Nuevo producto crea una ficha oculta y su primera variante. El editor permite sumar variantes con SKU único, completar fotos y paquete y publicar cuando los datos están listos. Ocultar una variante conserva su historial y reservas. Ver [instrucciones del panel](docs/CONFIGURAR_NEON_CLERK.md#crear-productos-y-administrar-variantes).
+
+La base de desarrollo compartida contiene cincuenta propuestas navideñas adicionales, todas ocultas y con precio y stock pendientes; se conservaron las veinte muestras anteriores. No son un ranking comprobado de ventas. La [hoja de trabajo](data/catalogo-navidad-50.csv) ayuda a completar datos y cotizaciones; editarla no modifica automáticamente la tienda.
+
+
+## Pedidos de WhatsApp
+
+El menú Pedidos permite registrar ventas con reservas de stock propio y gestionar preparación, despacho, entrega, vencimientos, cancelaciones e historial. Los pagos y devoluciones se verifican en Mercado Pago y se registran manualmente: no se ejecutan cobros ni se envían mensajes desde la aplicación. Ver [el circuito operativo](docs/CONFIGURAR_NEON_CLERK.md#pedidos-de-whatsapp-y-reservas).
+
+Para revisar vencimientos con el panel cerrado, ejecutar `npm run orders:watch` en otra terminal durante las pruebas. Para una sola pasada, `npm run orders:expire`. El despliegue puede usar el perfil workers de Docker o la ruta HTTP protegida; el programador externo debe configurarse por separado.
+
+## Solicitudes de tienda (actualización del 28 de noviembre)
+
+El cierre de compra admite reservas de stock propio con envío pendiente de cotización. El panel confirma el costo antes de registrar un pago; no hay cobros automáticos. Las muestras no se aceptan como ventas reales. Ver el circuito y las variables `PUBLIC_CHECKOUT_ENABLED` y `CHECKOUT_TRUST_PROXY` en [configuración local](docs/CONFIGURAR_NEON_CLERK.md#solicitudes-desde-la-tienda-y-envío-pendiente).
+
+Comprobaciones adicionales: `npm run test:store:db` prueba el recorrido con registros ficticios aislados en desarrollo y los elimina al terminar; `npm run test:orders:db` comprueba concurrencia y movimientos de inventario. Mantener activo el proceso de vencimientos descrito en la guía central.

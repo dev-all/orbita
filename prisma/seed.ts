@@ -48,7 +48,9 @@ async function seed() {
             update: {},
             create: {
               ...data,
-              isDemo: true,
+              // Sample illustrations do not create uploaded photo records.
+              images: undefined,
+              isDemo: false,
               variants: {
                 create: variants.map((v) => ({
                   ...v,

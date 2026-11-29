@@ -4,6 +4,7 @@ import { isAdminUser } from "../src/lib/admin-policy";
 import { productEditSchema, priceToCents } from "../src/lib/admin-schema";
 const variant = {
   id: "BAZ-001-01",
+  sku: "BAZ-001-01",
   color: "Marfil",
   label: "Juego",
   priceCents: 129050,
@@ -21,6 +22,8 @@ const product = {
   category: "vajilla",
   active: true,
   featured: false,
+  weightGrams: 500, widthCm: 20, heightCm: 10, depthCm: 20,
+  images: [{ id: "fixture-photo", alt: "Foto del producto", variantId: null }],
   variants: [variant],
 };
 test("solo IDs exactos autorizados; sin identidad ni lista se deniega", () => {

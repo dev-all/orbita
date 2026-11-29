@@ -5,15 +5,36 @@ export function formatMoney(cents: number) {
   return new Intl.NumberFormat("es-AR", {
     style: "currency",
     currency: "ARS",
-    maximumFractionDigits: 0,
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
   }).format(cents / 100);
 }
 export function availableQuantity(variant: Variant) {
+  if (variant.active === false) return 0;
   return variant.sourcing === "STOCK"
     ? variant.stock
     : variant.supplierConfirmed
       ? variant.supplierAvailable
       : 0;
+}
+export function productPrice(product: Product) {
+  const variants = product.variants.filter((variant) => variant.active !== false && variant.priceCents > 0);
+  const available = variants.filter((variant) => availableQuantity(variant) > 0);
+  return variants.length ? Math.min(...(available.length ? available : variants).map((variant) => variant.priceCents)) : 0;
+}
+export function defaultVariant(product: Product) {
+  return product.variants.find((variant) => availableQuantity(variant) > 0) ?? product.variants[0];
+}
+export function reviewCart(items: { variantId: string; quantity: number; unitPriceCents?: number }[], products: Product[]) {
+  return items.map((item) => {
+    const product = products.find((candidate) => candidate.variants.some((variant) => variant.id === item.variantId));
+    const variant = product?.variants.find((candidate) => candidate.id === item.variantId);
+    const available = variant ? Math.min(20, availableQuantity(variant)) : 0;
+    const issue = !variant || available < 1 ? "Este artículo ya no está disponible. Quitalo para continuar."
+      : !Number.isInteger(item.quantity) || item.quantity < 1 ? "Revisá la cantidad seleccionada."
+      : item.quantity > available ? `Quedan ${available} unidades. Ajustá la cantidad para continuar.` : null;
+    return { item, product, variant, available, issue, priceChanged: !!variant && item.unitPriceCents !== undefined && item.unitPriceCents !== variant.priceCents };
+  });
 }
 export const cartInput = z
   .object({

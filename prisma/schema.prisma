@@ -13,6 +13,7 @@ enum Sourcing {
 }
 
 enum OrderStatus {
+  AWAITING_SHIPPING
   PENDING
   PAID
   PREPARING
@@ -20,6 +21,14 @@ enum OrderStatus {
   DELIVERED
   CANCELLED
   REVIEW
+  EXPIRED
+}
+
+enum ReservationStatus {
+  NONE
+  ACTIVE
+  COMMITTED
+  RELEASED
 }
 
 enum PaymentStatus {
@@ -46,13 +55,35 @@ model Product {
   heightCm    Int
   depthCm     Int
   variants    Variant[]
+  images      ProductImage[]
+  instagramUrl String?
+  relatedMode String @default("AUTO")
+  relatedProductIds String[] @default([])
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
+}
+
+model ProductImage {
+  id        String   @id
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  publicId  String   @unique
+  url       String
+  width     Int
+  height    Int
+  alt       String
+  variantId String?
+  published Boolean  @default(false)
+  position  Int      @default(0)
+  createdAt DateTime @default(now())
+
+  @@index([productId, published, position])
 }
 
 model Variant {
   id                 String       @id
   sku                String       @unique
+  active             Boolean      @default(true)
   label              String
   color              String
   priceCents         Int
@@ -80,7 +111,8 @@ model Supplier {
 
 model Customer {
   id        String   @id @default(cuid())
-  email     String   @unique
+  email     String?  @unique
+  phone     String?
   name      String
   isDemo    Boolean  @default(false)
   orders    Order[]
@@ -99,12 +131,63 @@ model Order {
   deliveryAddress      Json?
   isDemo               Boolean       @default(false)
   reservationExpiresAt DateTime?
+  reservationStatus    ReservationStatus @default(NONE)
+  version              Int @default(0)
+  requestKey           String? @unique
+  requestHash          String?
+  createdBy            String?
+  customerName         String?
+  customerPhone        String?
+  customerEmail        String?
+  notes                String?
+  carrier              String?
+  trackingCode         String?
+  shippedAt            DateTime?
+  deliveredAt          DateTime?
+  refundPending        Boolean @default(false)
+  refundReference      String? @unique
+  shippingQuoted       Boolean @default(true)
+  publicTokenHash      String? @unique
   customerId           String
   customer             Customer      @relation(fields: [customerId], references: [id])
   items                OrderItem[]
   payments             Payment[]
+  events               OrderEvent[]
   createdAt            DateTime      @default(now())
   updatedAt            DateTime      @updatedAt
+
+  @@index([status, reservationStatus, reservationExpiresAt])
+  @@index([createdAt])
+}
+
+model OrderEvent {
+  id         String @id @default(cuid())
+  orderId    String
+  order      Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  action     String
+  actorId    String
+  fromStatus OrderStatus?
+  toStatus   OrderStatus
+  note       String
+  requestKey String? @unique
+  requestHash String?
+  createdAt  DateTime @default(now())
+
+  @@index([orderId, createdAt])
+}
+
+model CheckoutThrottle {
+  id          String @id
+  windowStart DateTime @default(now())
+  attempts    Int @default(1)
+  @@index([windowStart])
+}
+
+model OperationHealth {
+  id String @id
+  lastAttemptAt DateTime
+  lastSuccessAt DateTime?
+  errorCode String?
 }
 
 model OrderItem {
@@ -112,6 +195,7 @@ model OrderItem {
   productName    String
   sku            String
   color          String
+  variantLabel   String?
   quantity       Int
   unitPriceCents Int
   leadDays       Int

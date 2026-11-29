@@ -3,6 +3,8 @@ services:
     build:
       context: .
       target: runner
+      args:
+        CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:-}
     env_file: .env.local
     environment:
       NODE_ENV: production
@@ -14,7 +16,21 @@ services:
     build:
       context: .
       target: tools
+      args:
+        CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:-}
     env_file: .env.local
     environment:
       NODE_ENV: production
     command: [npm, run, db:deploy]
+  reservation-worker:
+    profiles: [workers]
+    build:
+      context: .
+      target: tools
+      args:
+        CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:-}
+    env_file: .env.local
+    environment:
+      NODE_ENV: production
+    command: [node, --conditions=react-server, --import, tsx, scripts/reservation-worker.ts]
+    restart: unless-stopped

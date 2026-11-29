@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { getProducts } from "@/lib/catalog";
 import { ProductDetail } from "@/components/product-detail";
 import { ProductCard } from "@/components/catalog";
+import { productComplements } from "@/lib/product-complements";
 
 export async function generateMetadata({
   params,
@@ -22,6 +23,7 @@ export default async function ProductPage({
   const products = await getProducts();
   const product = products.find((p) => p.slug === slug);
   if (!product) notFound();
+  const complements = productComplements(product, products);
   return (
     <main id="contenido" className="container detail-page">
       <nav className="breadcrumbs" aria-label="Ruta de navegación">
@@ -32,7 +34,7 @@ export default async function ProductPage({
         <span>{product.name}</span>
       </nav>
       <ProductDetail product={product} />
-      <section className="related">
+      {complements.length > 0 && <section className="related">
         <div className="section-title">
           <div>
             <span className="eyebrow">QUEDAN BIEN JUNTOS</span>
@@ -40,16 +42,11 @@ export default async function ProductPage({
           </div>
         </div>
         <div className="product-grid">
-          {products
-            .filter(
-              (p) => p.id !== product.id && p.category === product.category,
-            )
-            .slice(0, 4)
-            .map((p) => (
+          {complements.map((p) => (
               <ProductCard product={p} key={p.id} />
             ))}
         </div>
-      </section>
+      </section>}
     </main>
   );
 }

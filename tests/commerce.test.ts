@@ -8,6 +8,13 @@ import {
   CommerceError,
 } from "../src/lib/commerce";
 
+test("una variante oculta no ofrece disponibilidad ni se puede cotizar", () => {
+  const source = demoProducts[0];
+  const variant = { ...source.variants[0], active: false };
+  assert.equal(availableQuantity(variant), 0);
+  assert.throws(() => quoteCart({ postalCode: "1643", delivery: "national", items: [{ variantId: variant.id, quantity: 1 }] }, [{ ...source, variants: [variant] }]), CommerceError);
+});
+
 const base = { postalCode: "1663", delivery: "national" as const };
 test("catálogo: 20 productos, SKU y slugs únicos, variantes válidas", () => {
   assert.equal(demoProducts.length, 20);

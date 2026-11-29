@@ -7,17 +7,24 @@ async function main() {
   configureDatabaseNetwork();
   const required = [
     "DATABASE_URL",
+    "NEXT_PUBLIC_SITE_URL",
     "DIRECT_URL",
     "NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY",
     "CLERK_SECRET_KEY",
     "ADMIN_USER_IDS",
   ];
   let missing = false;
+  if (process.env.PUBLIC_CHECKOUT_ENABLED === "true") {
+    console.log(`Protección de solicitudes detrás del proxy: ${process.env.CHECKOUT_TRUST_PROXY === "true" ? "habilitada; verificar proxy" : "solo desarrollo local; publicación bloqueada"}`);
+    if (process.env.APP_ENV === "production" && process.env.CHECKOUT_TRUST_PROXY !== "true") missing = true;
+  }
   for (const key of required) {
     const present = !!process.env[key]?.trim();
     console.log(`${key}: ${present ? "configurada" : "pendiente"}`);
     if (!present) missing = true;
   }
+  for (const key of ["CLOUDINARY_CLOUD_NAME", "CLOUDINARY_API_KEY", "CLOUDINARY_API_SECRET"])
+    console.log(`${key}: ${process.env[key]?.trim() ? "configurada" : "pendiente (carga de fotos deshabilitada)"}`);
   if (process.argv.includes("--database")) {
     if (!process.env.DATABASE_URL) {
       console.log("No se probó PostgreSQL: falta DATABASE_URL.");

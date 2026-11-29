@@ -92,3 +92,149 @@ El login externo de Clerk, la autorización con una cuenta real y el guardado en
 - La portada, la ficha /productos/platos-playos-alba y /admin respondieron 200 leyendo desde Neon. El panel mostró Administración protegida al no disponer de Clerk.
 - Tipos y lint aprobados. El build final se ejecutó con el servidor de desarrollo detenido y pasó correctamente. Un intento concurrente previo falló por archivos de tipos de desarrollo que estaban siendo regenerados; no requirió cambiar el esquema ni la configuración de TypeScript.
 - No se publicaron credenciales, no se desactivó TLS ni se habilitaron pagos reales.
+
+
+## Módulo de imágenes e Instagram del 27 de noviembre de 2026
+
+- `npm run db:deploy`: cuarta migración aplicada en Neon; agrega ProductImage e instagramUrl. No se ejecutó el seed.
+- `npm run lint`: sin errores. Después de los ajustes finales se verificaron también los componentes modificados, el procesamiento de imágenes, el seed y el script de persistencia.
+- `tsc --noEmit`: aprobado después de adaptar el seed al nuevo campo de relación y sustituir un icono no disponible en la versión instalada de Lucide.
+- `npm test`: diecisiete pruebas aprobadas, incluyendo cuatro nuevas de medios (Instagram, pertenencia de fotos y variantes, archivos reales, EXIF y campos inyectados).
+- `npm run test:media:db`: escenarios de publicación, portada, orden, variante, Instagram, rechazo de foto o variante ajena, versión desactualizada, retiro y auditoría aprobados en PostgreSQL. Los fixtures y escrituras temporales se revirtieron al terminar.
+- `npm run build`: compilación de producción, TypeScript y generación de rutas aprobados. Se preparó standalone con archivos estáticos.
+- `npm run env:check`: Neon y Clerk configurados; las tres variables de Cloudinary están pendientes. No se imprimieron valores ni se crearon credenciales.
+
+La subida real, la optimización de una foto servida desde la cuenta del titular y la comprobación visual del editor autenticado requieren completar Cloudinary y probar en el navegador. La herramienta de navegador de esta sesión no abrió la vista de prueba. La carga se mantiene deshabilitada hasta configurar el almacenamiento.
+
+Al reiniciar desarrollo se detectó un fallo interno de Turbopack por referencias obsoletas en la caché persistente. Se detuvo el servidor y se movió únicamente `.next/dev/cache/turbopack` a una carpeta de respaldo dentro del mismo directorio generado, sin cambiar configuraciones globales, productos ni secretos. El build de producción había aprobado antes de ese incidente.
+
+Después de regenerar la caché: `/`, `/productos/platos-playos-alba` y `/admin` respondieron HTTP 200. El panel sin sesión mostró Administración protegida y POST `/admin/api/images` sin sesión respondió HTTP 403. Se dejó iniciado `npm run dev` en http://localhost:3000.
+
+
+## Alta de productos variantes y carga navideña
+
+27 de noviembre de 2026:
+
+- Quinta migración aplicada: Variant.active, unicidad de SKU sin distinguir mayúsculas y paquete pendiente permitido solo para productos ocultos. Antes de crear el índice se comprobó que no existían SKU duplicados por mayúsculas/minúsculas.
+- `npm run typecheck`, `npm run lint` y `npm run build`: aprobados. El build final volvió a comprobar TypeScript después de los últimos ajustes de publicación y disponibilidad.
+- `npm test`: veintitrés pruebas aprobadas. Incluyen creación sin identidad ni publicación inyectada, borrador incompleto, requisitos de publicación real, SKU normalizado, fotos de variantes ocultas, cincuenta propuestas únicas y rechazo de compra de variantes ocultas.
+- `npm run test:catalog:db`: creación oculta, variante adicional, publicación, SKU duplicado por mayúsculas, ocultamiento, reservas y auditoría aprobados en Neon. Fixtures y escrituras temporales revertidos.
+- `npm run test:media:db`: portada, fotos, variantes, retiro y auditoría siguen aprobados con el nuevo esquema.
+- `npm run db:seed:christmas`: cincuenta borradores ocultos creados. Segunda ejecución: cero creados y cincuenta existentes conservados. No se ejecutó nuevamente el seed original de pedidos ficticios.
+- Consulta posterior: setenta productos totales, cincuenta nuevos ocultos y cincuenta variantes navideñas con precio/stock pendientes en cero. Las veinte fichas y fotos anteriores se conservaron.
+
+El titular confirmó previamente el funcionamiento de las fotos con su cuenta Cloudinary. Al habilitar las claves, reiniciar Next.js actualizó remotePatterns y el optimizador respondió HTTP 200 para la foto existente. El uso visual de Nuevo producto y el guardado de una ficha comercial definitiva quedan para revisión del titular; las pruebas automáticas no sustituyen esa revisión de contenido.
+
+Verificación HTTP final: inicio y producto existente 200; producto navideño oculto 404; administración sin sesión 200 con aviso de acceso protegido. Servidor de desarrollo iniciado en http://localhost:3000, sin errores de compilación en estas rutas.
+
+
+## Pedidos y reservas del 27 de noviembre de 2026
+
+- Sexta migración 20261127002000_orders_reservations aplicada. Se conservaron los pedidos y clientes existentes; no se ejecutaron seeds.
+- TypeScript estricto y generación de tipos aprobados. Build de producción aprobado con `/admin/pedidos` y `/api/internal/reservations/expire`.
+- ESLint detectó una actualización de estado iniciada directamente desde un efecto. Se reemplazó por una revisión programada y cancelable al montar, conservando el sondeo cada minuto; la nueva ejecución de lint aprobó sin supresiones.
+- `npm test`: veintisiete pruebas aprobadas, incluyendo contacto y envío confirmados, rechazo de importes/identidad inyectados, normalización idempotente cliente-servidor, vencimiento exacto y transiciones permitidas.
+- `npm run test:orders:db`: aprobado en PostgreSQL con conexiones concurrentes reales. Se comprobaron competencia por las últimas unidades, solicitudes repetidas concurrentes, rollback de reservas incompletas, precios cambiados, pago exacto e idempotente, referencia duplicada, despacho y entrega, cancelación, expiración repetida, pago tardío, reasignación de stock, devolución, carrera pago-vencimiento y rechazo de mezcla de muestras y productos reales.
+- El script de integración creó exclusivamente registros ficticios con un identificador aleatorio propio y retiró sus pedidos, pagos, clientes, movimientos y productos al terminar. No alteró artículos ni pedidos del negocio. Se comprobó que los cambios de inventario invalidan la versión del producto.
+- Se inició `npm run orders:watch` localmente. El proceso comprueba vencimientos cada sesenta segundos mientras siga activo. La alternativa HTTP conserva CRON_SECRET vacío: requiere configurar el secreto y un programador externo antes de usarla.
+
+La acreditación y devolución manuales son registros del operador, no verificaciones contra la API de Mercado Pago ni movimientos de dinero. El proveedor automático, despachos parciales y devoluciones físicas posteriores al despacho continúan pendientes. La revisión visual del circuito autenticado con el titular no se presenta como completada por las pruebas de servicio.
+
+HTTP final: `/admin/pedidos` responde 200 con Pedidos protegidos sin sesión; `/api/internal/reservations/expire` responde 503 mientras CRON_SECRET esté vacío; `/api/health` responde 200. Se dejaron activos el servidor de desarrollo y el proceso local de vencimientos.
+
+## Optimización de experiencia y solicitudes de tienda — 28 de noviembre de 2026
+
+- Séptima migración `20261128000000_store_checkout` aplicada en la base de desarrollo existente. No se ejecutaron seeds ni se sustituyeron productos o imágenes.
+- `npm run typecheck`: aprobado; `npm run lint`: aprobado sin errores ni advertencias de ESLint. `npm test`: 32 pruebas aprobadas, incluyendo revisión del carrito, precios con centavos, selección disponible, saneamiento del carrito persistido, esquema público estricto y límites de lectura JSON por bytes.
+- `npm run test:store:db`: aprobado. Se comprobó creación web con reserva, idempotencia, rechazo de token modificado, comprobante sin contacto/domicilio, bloqueo de pago sin cotizar, confirmación de envío, pago exacto, vencimiento de reserva pendiente y límite de solicitudes. Se eliminaron los registros ficticios propios.
+- `npm run test:orders:db`: aprobado nuevamente con concurrencia real, reservas, movimientos, pagos, vencimientos, cancelaciones y devoluciones. Los registros temporales propios se retiraron.
+- `npm run build`: aprobado tras los últimos cambios; incluye el comprobante privado y los endpoints nuevos. La compilación comprueba nuevamente TypeScript. El panel y la tienda conservan sus direcciones públicas aunque usan contenedores separados.
+- Se mejoraron las validaciones visibles, el guardado del editor, los avisos de cambios pendientes y el lenguaje de las notificaciones. La cobertura del aviso incluye enlaces, cambios de ficha, filtros de pedidos que navegan y cierre/recarga; el botón Atrás interno no se considera cubierto por completo.
+
+La biblioteca de conexión emitió un aviso sobre el cambio futuro de semántica de `sslmode=require`: en la versión instalada mantiene la verificación actual. No se debilitó TLS ni se modificaron credenciales. El proceso de vencimientos había mostrado fallos repetidos en una ejecución anterior; una ejecución nueva de `orders:expire` devolvió cero reservas vencidas y las pruebas de base aprobaron. La causa de los fallos anteriores no pudo reproducirse: se añadió diagnóstico seguro por tipo/código y no se presenta como resuelta la estabilidad prolongada.
+
+No se efectuó una nueva revisión visual autenticada del recorrido completo. Las pruebas de servicio y HTTP no reemplazan la revisión del titular con un producto comercial real. Mercado Pago automático, tarifa automática de Correo y mensajes transaccionales siguen pendientes.
+
+Comprobación HTTP final aprobada: inicio, producto publicado, checkout, ayuda, administración y pedidos respondieron 200 (el panel muestra acceso protegido sin sesión). Revisión de carrito: 200 para consulta válida, 400 para JSON inválido y 413 para cuerpo excesivo. Creación pública: 403 desde otro origen y 400 para datos incompletos. Comprobante y endpoint con token inválido: 404. Ruta de vencimientos: 503 esperado con CRON_SECRET sin configurar. No se crearon pedidos mediante esta comprobación HTTP ni se enviaron mensajes. Servidor y proceso local de vencimientos quedaron activos en http://localhost:3000. Next.js advirtió lentitud del sistema de archivos al iniciar, sin fallo de compilación; el proceso de reservas no mostró fallos durante esta comprobación breve.
+
+## Optimización de catálogo real y operación — 28 de noviembre de 2026
+
+El titular confirmó que los productos son reales. Se actualizaron veinte marcas internas y se retiró el aviso añadido por el seed en veinte descripciones. Se conservaron precios, stock, fotografías y publicación. Comprobación posterior: setenta productos, cero con marca anterior y cero con ese aviso en la descripción. Los pedidos históricos de prueba no se convirtieron en ventas ni se ejecutaron nuevos seeds.
+
+Octava migración `20261128001000_operation_health` aplicada: supervisión de vencimientos e índice del límite de solicitudes. `npm run typecheck` aprobado tras incorporar el modelo y la navegación; la compilación de producción también aprobó. Los ajustes posteriores de presentación se vuelven a compilar antes del cierre.
+
+`npm test`: 35 pruebas aprobadas. El ensayo de Atrás/Adelante inicialmente usaba una espera fija demasiado corta bajo carga; se reemplazó por esperar el estado de navegación, conservando las mismas comprobaciones. La prueba comprueba permanencia al cancelar, salida al confirmar y preservación del estado del enrutador. No sustituye una revisión real en varios navegadores.
+
+`npm run test:store:db`: aprobado, incluyendo el nuevo circuito para retomar una solicitud. Se rechazaron intentos con stock insuficiente y precio modificado; dos reintentos concurrentes de la misma operación reservaron una sola vez y generaron un solo evento. Cancelar liberó esas unidades. `npm run test:orders:db` volvió a aprobar concurrencia, inventario, pagos, vencimiento, revisión, despacho y devoluciones.
+
+`npm run test:store:http`: aprobado contra el servidor local. Creación 201, reintento 201 sin duplicación, reserva de una unidad, comprobante privado 200 sin contacto/domicilio y página de estado 200. El script retiró exclusivamente sus productos, pedido, cliente y contador propios. No cobró ni envió mensajes.
+
+Comprobación HTTP de páginas: inicio, ficha, checkout, ayuda, administración, pedidos y salud respondieron 200. Se verificó ausencia de los avisos anteriores en inicio y ficha y del texto incorrecto sobre datos en ayuda. La revisión del carrito respondió con campos públicos explícitos, sin datos internos de proveedor o reserva. Cotización simulada retirada: 410. Origen externo: 403; solicitud incompleta: 400; comprobante inválido: 404; cron sin secreto: 503 esperado.
+
+El proceso de vencimientos se reinició con supervisión. La consulta posterior confirmó revisión reciente registrada y sin código de error; esto demuestra funcionamiento durante esta prueba, no estabilidad durante toda una noche. Los fallos anteriores siguen sin causa reproducible: no se hicieron cambios especulativos en la conexión.
+
+La revisión visual completa y autenticada no pudo completarse: el navegador integrado agotó el tiempo de respuesta y la alternativa de Chrome estaba minimizada sin poder activarse mediante las funciones disponibles. No se guardaron cambios comerciales ni se enviaron mensajes desde el navegador. Queda pendiente verificar visualmente la disposición móvil, el foco y los avisos con el titular.
+
+La prueba de producción reveló una discrepancia entre el origen público y la dirección interna usada por Next. Se verificó la causa en el código instalado de Next (`next-server.js` y `resolve-routes.js`) y se centralizó la comprobación en request-origin.ts. Solicitudes y fotos usan NEXT_PUBLIC_SITE_URL como origen canónico en producción; las cookies de protección respetan HTTPS del sitio configurado. Dos pruebas nuevas cubren el servidor interno y el rechazo de orígenes ajenos. Resultado final de `npm test`: 37 pruebas aprobadas, ESLint aprobado. Configurar la dirección pública antes de compilar.
+
+Se comprobó el arranque standalone de producción: salud 200, checkout pausado con aviso 200, nuevas solicitudes 503 mientras el proxy no está verificado y solicitudes de otro origen 403. La primera prueba encontró la dirección interna; después de corregir la causa, la verificación pasó usando el origen público configurado. La prueba de navegación también cubre wrappers conservados por Next durante Strict Mode/recarga en desarrollo: los controles retirados se vuelven transparentes y no alteran los índices de una instalación nueva.
+
+Cierre: el build final volvió a aprobar con TypeScript, y ESLint y las 37 pruebas aprobaron después del refuerzo de recarga de navegación. El servidor de desarrollo se reinició en http://localhost:3000 y el proceso supervisado de vencimientos quedó activo. No se efectuó despliegue ni se habilitaron cobros automáticos. La revisión visual móvil y autenticada continúa pendiente por las limitaciones del navegador indicadas arriba.
+
+## Bucle de recarga de desarrollo — 28 de noviembre de 2026
+
+Se confirmó un bucle real: más de mil solicitudes de página y eventos HMR, con recargas cada uno o dos segundos, sin cambios de archivos fuente. No era el sondeo del carrito. La conexión de diagnóstico a /_next/hmr recibió órdenes Turbopack de tipo restart para el mismo chunk de entrada del navegador, sin módulos actualizados ni errores de compilación.
+
+Se detuvo únicamente Next y se movió .next/dev a un respaldo dev-loop-backup fechado dentro de .next, verificando previamente ambas rutas. Con el mismo código y el estado de desarrollo regenerado, la observación de 24 segundos no recibió reinicios. Se desactivó experimental.turbopackFileSystemCacheForDev en next.config.ts para no reutilizar el grafo persistido anterior; la caché de build continúa con su configuración previa.
+
+Después del reinicio con esta configuración: observación adicional de 25 segundos con socket conectado, consultas de inicio y catálogo HTTP 200, cero órdenes de reinicio y cero errores recibidos. npx tsc --noEmit y npm run lint aprobaron. Las pestañas que conservaran archivos del servidor anterior necesitan una recarga completa (Ctrl+F5); durante el cambio se observó un ChunkLoadError de una pestaña que solicitaba el chunk viejo. Se dejó activo el servidor en localhost:3000. No se modificaron datos comerciales, credenciales ni los intervalos de reservas.
+
+## Guardado con conexión lenta — 28 de noviembre de 2026
+
+El titular informó errores al cambiar campos, nombre y fotos en juego-de-vasos-bajos-navidad-2026. Se consultó su estado sin modificarlo: sus fotos estaban conservadas. El servicio de edición utilizaba el límite implícito de transacciones de Prisma (5000 ms); los registros mostraban operaciones de guardado por encima de ese plazo. Las pruebas anteriores usaban un puente sobre una transacción externa de 60 segundos y no ejercitaban el límite real del servicio.
+
+Se reprodujo P2028 antes de corregir: una pausa controlada de 5,2 segundos dentro de una transacción real impidió el guardado y se comprobó rollback sin auditoría ni cambios parciales en un fixture propio. Después se configuraron maxWait=10000 y timeout=30000 únicamente en creación y edición administrativas. No se modificó la configuración global de conexión.
+
+Se redujeron las escrituras: fotos y variantes sin cambios ya no se reescriben; solo se retiran fotos publicadas que quedaron fuera de la selección. La confirmación anterior del proveedor conserva su fecha. Permanecen los controles de versión, pertenencia de fotos, SKU e inventario reservado. Se añadió diagnóstico seguro por código y un mensaje específico de vencimiento que invita a conservar el formulario y reintentar.
+
+npm run test:admin-save:db aprobó el guardado real con la pausa controlada en más de once segundos: cambio de nombre, publicación, selección de fotos, stock, auditoría y rechazo de versión antigua. npm run test:catalog:db y npm run test:media:db aprobaron nuevamente. Los fixtures propios se retiraron o revirtieron sin cambiar artículos comerciales. npx tsc --noEmit y npm run lint aprobaron. La confirmación final del guardado de los campos pendientes del titular requiere que vuelva a pulsar Guardar; no se guardaron valores adivinados en su ficha.
+
+## Apertura de conexión y recuperación del catálogo — 28 de noviembre de 2026
+
+Se observó en Home el error Connection terminated due to connection timeout. Se verificó el origen en pg-pool: ese mensaje se construye cuando vence el plazo para abrir un nuevo cliente y el controlador destruye su socket. La aplicación tenía connectionTimeoutMillis=10000. No corresponde al plazo de ejecución de una transacción que se corrigió en el guardado administrativo.
+
+El diagnóstico de solo lectura confirmó conexión pooled, preferencia IPv4 ya configurada y TLS conservado. Tres aperturas nuevas con SELECT 1 respondieron correctamente en 1347, 1325 y 2035 ms. Esto confirma funcionamiento en esa prueba, pero no identifica si el corte anterior fue causado por red, reactivación del servicio u otra demora externa. No se presenta la suspensión de Neon como causa demostrada.
+
+La aplicación ahora permite 15000 ms para abrir una conexión y conserva conexiones ociosas hasta 30000 ms para reutilizarlas en navegaciones cercanas. El máximo del pool sigue siendo cinco. No se cambiaron credenciales, TLS ni opciones globales del sistema. La lectura del catálogo tiene un único reintento tras 300 ms exclusivamente ante errores transitorios de conexión. Si vuelve a fallar, devuelve un error de disponibilidad, sin inventar un catálogo vacío ni mostrar stock anterior. Los guardados y cobros no se reintentan automáticamente. El carrito admite el margen de la recuperación en el servidor.
+
+El botón de la pantalla de error usa retry, la API estable de Next 16.4.6 que vuelve a solicitar los datos; reset solo limpiaba el estado del error sin volver a obtenerlos.
+
+Pruebas: npm test aprobó 41 casos, incluidos recuperación en dos intentos, corte del reintento después de dos fallos, rechazo de errores permanentes y causas cíclicas. npx tsc --noEmit y npm run lint aprobaron. Se inyectó el error exacto en la primera llamada de la lectura real del catálogo en un proceso aislado: la segunda llamada consultó Neon y devolvió 21 productos publicados. Solo se ejecutaron lecturas; no se alteraron artículos ni pedidos.
+
+Referencias: https://neon.com/docs/connect/connection-latency y https://node-postgres.com/apis/pool. La documentación de error/retry se leyó en node_modules/next/dist/docs de la versión instalada.
+
+Cierre de esta corrección: build de producción aprobado y procesos de tienda y reservas reiniciados para aplicar el nuevo pool. Inicio: dos consultas HTTP 200 con tarjetas de productos renderizadas (14518 ms incluida la compilación inicial y 1383 ms en la segunda). Ficha de vasos: HTTP 200 con contenido completo. API de revisión del carrito: HTTP 200 con los productos actuales. El error original no volvió a aparecer durante estas comprobaciones; no se afirma eliminar posibles fallos futuros de la red o del servicio externo.
+
+## Carrusel de campañas del inicio — 28 de noviembre de 2026
+
+El titular aclaró con una captura que el bloque verde corresponde a la cabecera y la franja inferior a beneficios. Se convirtió solo la cabecera en un carrusel; los beneficios mantienen su componente independiente debajo.
+
+La primera versión incorpora Navidad, vajilla y cocina, con enlaces al catálogo, controles de anterior/siguiente, indicadores, flechas de teclado, deslizamiento táctil y reproducción automática opcional cada 7,5 segundos. Arranca en modo manual. La reproducción se pausa al interactuar con enlaces/controles y mientras el puntero está sobre el carrusel; no avanza con la pestaña oculta. Se respeta la reducción de animaciones. Solo se renderiza una diapositiva y un título principal a la vez.
+
+Las campañas son editoriales: no agregan descuentos ni alteran precios, stock o pedidos. Navidad tiene vigencia hasta el inicio del 26 de diciembre de 2026 en Buenos Aires; las otras dos no tienen fecha de vencimiento. La selección y el orden se definen en src/lib/campaigns.ts. Los productos siguen siendo reales; las composiciones decorativas se identifican como ilustración de colección.
+
+Quedó pendiente la preferencia del titular sobre gestionar campañas desde el panel. Por ahora la configuración está en el proyecto; no se afirma que exista administración de campañas, carga de banners ni una integración de descuentos. El componente recibe datos separados de su presentación para poder conectar ese módulo después.
+
+La revisión en Chrome confirmó cambio manual, avance por teclado, contador/indicadores, reproducción/pausa y separación visual respecto de beneficios. Se utilizó una pestaña de prueba y se cerró al terminar, conservando la pestaña original y su filtro. La disposición móvil tiene estilos específicos y manejo táctil; no se presenta como probado en un teléfono físico.
+
+npx tsc --noEmit y npm run lint aprobaron. npm test aprobó 43 casos, incluidos vigencia, orden, extremos de navegación y carrusel vacío o de una sola campaña.
+
+Cierre: build de producción aprobado. Servidor de desarrollo reiniciado en localhost:3000. La comprobación HTTP final respondió 200 con el carrusel antes de los beneficios, los controles presentes y exactamente un h1 en el inicio. No se aplicaron migraciones ni se modificaron productos, precios, fotos o pedidos para incorporar las campañas.
+
+## Búsqueda directa desde la cabecera — 28 de noviembre de 2026
+
+Se agregó /buscar reutilizando la grilla y sus filtros. La cabecera envía el formulario a esa ruta y conserva el término. El inicio redirige enlaces anteriores con q antes de consultar el catálogo, preservando categoría, orden y disponibilidad. La búsqueda ignora mayúsculas, acentos y espacios exteriores; tiene estado vacío y permite quitar el término o limpiar filtros. Los resultados no incluyen el carrusel ni las secciones editoriales del inicio.
+
+Comprobaciones HTTP: mantel devuelve 200 y una tarjeta; MANTEL con espacios exteriores también devuelve una tarjeta; un término inexistente devuelve 200, cero tarjetas y el mensaje de estado vacío; consulta vacía devuelve 21 tarjetas. El enlace anterior /?q=mantel&sort=asc llega a /buscar?q=mantel&sort=asc. El término permanece en el campo y existe un título principal en resultados. TypeScript aprobó. No se modificaron productos, fotos, precios, stock ni pedidos. Se intentó revisar en el navegador, pero la herramienta no respondió; no se presenta como comprobación visual completa.
+
+Cierre de búsqueda: ESLint y build de producción aprobaron; /buscar figura entre las rutas compiladas. Se reinició el servidor de desarrollo después del build.
