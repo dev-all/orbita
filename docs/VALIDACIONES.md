@@ -252,3 +252,11 @@ Creado y verificado Mantel de gasa de algodón Horizon Negro, slug mantel-gasa-a
 ## Alta desde proveedor: mantel Lines Azul — 29 de noviembre de 2026
 
 Creado y verificado Mantel de gasa de algodón Lines Azul, categoría Mesa y textiles, slug mantel-gasa-algodon-lines-azul, tres variantes (200/250/300 × 140 cm) y una foto específica del modelo incorporada al almacenamiento de Órbita. Fuente y precios mayoristas observados ($8.162/$10.010/$11.550) registrados en data/mantel-gasa-lines-azul-distrito-blanco.json y en auditoría. Disponibilidad observada del proveedor: 4/0/0 unidades; no se convirtió en stock propio ni confirmado. Se conserva oculto, con precio de venta pendiente, stock propio cero y pendientes de plazo de reposición y embalaje. Se reutilizó el importador existente sin cambios de código. Lectura posterior confirmó tres variantes y una imagen. No se modificaron los productos anteriores.
+
+## Formulario de Clerk en Vercel — 29 de noviembre de 2026
+
+La publicación shop-orbita.vercel.app/admin/ingresar ya recibía las claves y renderizaba ClerkProvider/SignIn, pero pedía /__clerk/npm/@clerk/clerk-js@6/dist/clerk.browser.js, que respondía HTTP 404. La versión instalada de Clerk activa automáticamente ese proxy en dominios de producción .vercel.app con claves de producción. src/proxy.ts solo coincidía con /admin/:path*, por lo que el SDK no podía atender sus archivos ni su API. Se agregó /__clerk/:path* al matcher, conservando la comprobación de configuración y las validaciones de identidad y ADMIN_USER_IDS. No se agregan claves, cuentas ni permisos administrativos.
+
+Prueba de regresión con el evaluador oficial de rutas de Next: las páginas administrativas y las rutas Clerk de scripts/API pasan por el proxy; catálogo, checkout, recursos de Next y prefijos parecidos ajenos permanecen fuera. La verificación en Vercel requiere desplegar la corrección y comprobar nuevamente el script y el formulario. Referencia: https://clerk.com/docs/guides/dashboard/dns-domains/proxy-fapi
+
+TypeScript, ESLint de los archivos modificados y las dos pruebas de rutas aprobaron antes de publicar la corrección.

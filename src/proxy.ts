@@ -10,4 +10,5 @@ export default function proxy(request: NextRequest, event: NextFetchEvent) {
   if (!authConfigured()) return NextResponse.next();
   return clerk(request, event);
 }
-export const config = { matcher: ["/admin/:path*"] };
+// Clerk auto-proxies its browser assets and API on Vercel production domains.
+export const config = { matcher: ["/admin/:path*", "/__clerk/:path*"] };
