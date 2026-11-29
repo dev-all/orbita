@@ -1,0 +1,40 @@
+{
+  "sourceUrl": "https://www.distritoblancomayorista.com.ar/productos/mantel-gasa-100-algodon-horizon-negro-1tdah/",
+  "checkedAt": "2026-11-29T13:52:07.000Z",
+  "supplier": "Distrito Blanco Mayorista",
+  "name": "Mantel de gasa de algodón Horizon Negro",
+  "slug": "mantel-gasa-algodon-horizon-negro",
+  "description": "Sumá textura a tu mesa con el mantel Horizon Negro de Distrito Blanco. Confeccionado en gasa de algodón 100%, ofrece una caída liviana y un tacto suave para acompañar comidas de todos los días y encuentros especiales. Su formato rectangular se presenta en tres medidas: 200 × 140, 250 × 140 y 300 × 140 cm. Apto para lavarropas según la información del fabricante.",
+  "category": "mesa",
+  "imageUrl": "https://acdn-us.mitiendanube.com/stores/001/701/947/products/horizonnegro-2696c671fb90b8062f17927583273938-1024-1024.webp",
+  "variants": [
+    {
+      "sku": "MANT.GASA200.HORIZONNEGRO",
+      "label": "200 × 140 cm",
+      "color": "Horizon Negro",
+      "supplierPriceCents": 816200,
+      "supplierObservedStock": 18
+    },
+    {
+      "sku": "MANT.GASA250.HORIZONNEGRO",
+      "label": "250 × 140 cm",
+      "color": "Horizon Negro",
+      "supplierPriceCents": 1001000,
+      "supplierObservedStock": 0
+    },
+    {
+      "sku": "MANT.GASA300.HORIZONNEGRO",
+      "label": "300 × 140 cm",
+      "color": "Horizon Negro",
+      "supplierPriceCents": 1155000,
+      "supplierObservedStock": 0
+    }
+  ],
+  "notes": [
+    "Precio mayorista de referencia; no es precio de venta de Órbita.",
+    "Stock observado del proveedor; no es inventario propio ni disponibilidad confirmada.",
+    "Medidas normalizadas desde la descripción: 200/250/300 × 140 cm; el selector mezcla metros y cm.",
+    "Precio de venta, plazo de reposición y dimensiones/peso de embalaje pendientes."
+  ],
+  "supplierMinimumOrderArs": 100000
+}

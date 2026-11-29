@@ -1,0 +1,40 @@
+{
+  "sourceUrl": "https://www.distritoblancomayorista.com.ar/productos/mantel-gasa-100-algodon-lines-azul-1ups5/",
+  "checkedAt": "2026-11-29T14:33:50.540Z",
+  "supplier": "Distrito Blanco Mayorista",
+  "name": "Mantel de gasa de algodón Lines Azul",
+  "slug": "mantel-gasa-algodon-lines-azul",
+  "description": "Renová la mesa con el mantel Lines Azul de Distrito Blanco. Su tejido de gasa de algodón 100% combina un tacto suave con una caída liviana, para acompañar comidas cotidianas y encuentros especiales. De formato rectangular, se ofrece en tres medidas: 200 × 140, 250 × 140 y 300 × 140 cm. Apto para lavarropas según la información del fabricante.",
+  "category": "mesa",
+  "imageUrl": "https://acdn-us.mitiendanube.com/stores/001/701/947/products/linesazul-1dfceefa787a0a6f2917927583095127-1024-1024.webp",
+  "variants": [
+    {
+      "sku": "MANT.GASA200.LINESAZUL",
+      "label": "200 × 140 cm",
+      "color": "Lines Azul",
+      "supplierPriceCents": 816200,
+      "supplierObservedStock": 4
+    },
+    {
+      "sku": "MANT.GASA250.LINESAZUL",
+      "label": "250 × 140 cm",
+      "color": "Lines Azul",
+      "supplierPriceCents": 1001000,
+      "supplierObservedStock": 0
+    },
+    {
+      "sku": "MANT.GASA300.LINESAZUL",
+      "label": "300 × 140 cm",
+      "color": "Lines Azul",
+      "supplierPriceCents": 1155000,
+      "supplierObservedStock": 0
+    }
+  ],
+  "notes": [
+    "Precio mayorista de referencia; no es precio de venta de Órbita.",
+    "Stock observado del proveedor; no es inventario propio ni disponibilidad confirmada.",
+    "Medidas normalizadas desde la descripción: 200/250/300 × 140 cm; el selector mezcla metros y cm.",
+    "Precio de venta, plazo de reposición y dimensiones/peso de embalaje pendientes."
+  ],
+  "supplierMinimumOrderArs": 100000
+}

@@ -1,0 +1,40 @@
+{
+  "sourceUrl": "https://www.distritoblancomayorista.com.ar/productos/mantel-gasa-100-algodon-negro-o3wnb/",
+  "checkedAt": "2026-11-29T12:27:55.035Z",
+  "supplier": "Distrito Blanco Mayorista",
+  "name": "Mantel de gasa de algodón negro",
+  "description": "Vestí tu mesa con la textura suave y la caída liviana de la gasa de algodón. Este mantel negro, confeccionado en algodón 100%, combina con vajilla clara, madera y detalles de color. Su formato rectangular acompaña encuentros cotidianos y mesas para compartir. Disponible en tres medidas: 200 × 140, 250 × 140 y 300 × 140 cm. Apto para lavarropas según la información del fabricante.",
+  "category": "mesa",
+  "imageUrl": "https://acdn-us.mitiendanube.com/stores/001/701/947/products/negro-f7721cbe78e0d22ce817927583850292-1024-1024.webp",
+  "variants": [
+    {
+      "sku": "MANT.GASA200.NEGRO",
+      "label": "200 × 140 cm",
+      "color": "Negro",
+      "supplierPriceCents": 816200,
+      "supplierObservedStock": 13
+    },
+    {
+      "sku": "MANT.GASA250.NEGRO",
+      "label": "250 × 140 cm",
+      "color": "Negro",
+      "supplierPriceCents": 1001000,
+      "supplierObservedStock": 7
+    },
+    {
+      "sku": "MANT.GASA300.NEGRO",
+      "label": "300 × 140 cm",
+      "color": "Negro",
+      "supplierPriceCents": 1155000,
+      "supplierObservedStock": 0
+    }
+  ],
+  "notes": [
+    "Precio mayorista de referencia; no es precio de venta de Órbita.",
+    "Stock observado del proveedor; no es inventario propio ni garantía de disponibilidad.",
+    "Medidas normalizadas usando la descripción del proveedor, que indica centímetros: 200/250/300 × 140. El selector tiene una inconsistencia de unidades.",
+    "Peso y dimensiones de embalaje pendientes. El peso 0,2 kg de metadatos no confirma el paquete de cada medida.",
+    "Confirmar plazo de reposición y condiciones mayoristas antes de publicar."
+  ],
+  "supplierMinimumOrderArs": 100000
+}
