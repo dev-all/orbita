@@ -1,4 +1,5 @@
 "use client";
+import { shippingOrigins, shippingOriginName } from "@/lib/shipping";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
@@ -116,7 +117,7 @@ function NewOrder({ options, allowDemo, notify, onCreated, onCancel }: {
     const form = new FormData(element);
     const parsed = createOrderSchema.safeParse({ requestKey, isDemo: demo,
       customer: { name: form.get("name"), phone: form.get("phone"), email: form.get("email") },
-      delivery: { method: form.get("method"), postalCode: form.get("postalCode"), address: form.get("address"), city: form.get("city"), province: form.get("province"), shippingConfirmed: form.has("shippingConfirmed") },
+      delivery: { method: form.get("method"), shippingOriginId: form.get("shippingOriginId"), postalCode: form.get("postalCode"), address: form.get("address"), city: form.get("city"), province: form.get("province"), shippingConfirmed: form.has("shippingConfirmed") },
       shippingCents, expectedSubtotalCents: subtotal, reservationMinutes: Number(form.get("reservationMinutes")), notes: form.get("notes"), items: lines });
     if (!parsed.success) { feedback.report(element, parsed.error.issues, (path) => path[0] === "customer" || path[0] === "delivery" ? String(path[1]) : path[0] === "shippingCents" ? "shipping" : path[0] === "items" ? "productSearch" : String(path[0])); notify({ tone: "error", title: "Revisá el pedido", description: "Completá o corregí los campos señalados en el formulario." }); return; }
     setBusy(true); notify(null);
@@ -134,7 +135,8 @@ function NewOrder({ options, allowDemo, notify, onCreated, onCancel }: {
       <div className="admin-fields"><label>Nombre y apellido<input name="name" {...feedback.attributes("name")} required minLength={3} maxLength={120} autoComplete="name" /></label>
         <label>Teléfono con código de país<input name="phone" {...feedback.attributes("phone")} type="tel" required minLength={10} maxLength={25} autoComplete="tel" placeholder="Código de país, área y número" /></label>
         <label>Email (opcional)<input name="email" {...feedback.attributes("email")} type="email" maxLength={254} autoComplete="email" /></label>
-        <label>Entrega<select name="method" {...feedback.attributes("method")}><option value="NATIONAL">Envío nacional</option><option value="LOCAL">Reparto local</option></select></label>
+        <label>Despachar desde<select name="shippingOriginId" defaultValue="san-miguel">{shippingOrigins.map((origin) => <option key={origin.id} value={origin.id}>{origin.name} · {origin.postalLabel}</option>)}</select></label>
+      <label>Entrega<select name="method" {...feedback.attributes("method")}><option value="NATIONAL">Envío nacional</option><option value="LOCAL">Reparto local</option></select></label>
         <label>Dirección y número<input name="address" {...feedback.attributes("address")} required minLength={5} maxLength={250} autoComplete="street-address" /></label>
         <label>Localidad<input name="city" {...feedback.attributes("city")} required minLength={2} maxLength={100} /></label>
         <label>Provincia<input name="province" {...feedback.attributes("province")} required minLength={2} maxLength={100} /></label>
@@ -208,7 +210,7 @@ function OrderInformation({ order, notify }: { order: OrderDetail; notify: (noti
     {order.status === "REVIEW" && <p className="order-warning">El pago está registrado, pero el pedido no tiene stock asignado. Comprobá disponibilidad para confirmarlo o cancelalo y gestioná la devolución.</p>}
     {order.refundPending && <p className="order-warning">Hay una devolución de dinero pendiente. Realizala en Mercado Pago y registrá aquí la referencia cuando esté verificada.</p>}
     <div className="order-info-grid"><section><h3>Cliente</h3><strong>{order.customerName}</strong><p>{order.customerPhone}</p>{order.customerEmail && <p>{order.customerEmail}</p>}</section>
-      <section><h3>Entrega {order.delivery?.method === "LOCAL" ? "local" : "nacional"}</h3><p>{order.delivery?.address ?? "Sin dirección registrada"}</p><p>{order.delivery?.city} · {order.delivery?.province}</p><p>CP {order.delivery?.postalCode ?? "—"}</p>
+      <section><h3>Entrega {order.delivery?.method === "LOCAL" ? "local" : "nacional"}</h3><p>{order.delivery?.address ?? "Sin dirección registrada"}</p><p>{order.delivery?.city} · {order.delivery?.province}</p><p>CP {order.delivery?.postalCode ?? "—"}</p><p>Despacho desde: {shippingOriginName(order.delivery?.shippingOriginId)}</p>
         {order.carrier && <p><strong>{order.carrier}</strong> · {order.trackingCode ?? "Reparto local sin código"}</p>}</section></div>
     {/^\d{10,15}$/.test(order.customerPhone.replace(/\D/g, "")) && <p><a className="button" href={"https://wa.me/" + order.customerPhone.replace(/\D/g, "") + "?text=" + encodeURIComponent("Hola " + order.customerName + ", te contactamos de Órbita por tu pedido " + order.number + ". " + (order.shippingQuoted ? "El total acordado es " + orderMoney(order.totalCents) + ". Coordinamos el pago y la entrega con vos." : "Queremos coordinar la entrega y confirmar el costo de envío con vos."))} target="_blank" rel="noopener noreferrer">Contactar por WhatsApp</a></p>}
     <section className="order-lines"><h3>Detalle del pedido</h3>{order.items.map((item) => <div key={item.id}><span><strong>{item.productName}</strong><small>{item.variantLabel} · {item.color} · {item.sku}</small><small>{item.quantity} × {orderMoney(item.unitPriceCents)} · Preparación: {item.leadDays} días hábiles</small></span><b>{orderMoney(item.quantity * item.unitPriceCents)}</b></div>)}</section>

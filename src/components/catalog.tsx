@@ -30,7 +30,7 @@ export function ProductCard({ product }: { product: Product }) {
         )}
         {multiple ? <Link className="quick-add" href={`/productos/${product.slug}`} aria-label={`Elegir presentación de ${product.name}`}><Plus size={19} aria-hidden="true" /></Link> : <button
           className="quick-add" aria-label={`Agregar ${product.name} al carrito`} disabled={!available}
-          onClick={() => add(variant.id, availableQuantity(variant), variant.priceCents)}><Plus size={19} aria-hidden="true" /></button>}
+          onClick={() => add(variant.id, availableQuantity(variant), variant.priceCents, product)}><Plus size={19} aria-hidden="true" /></button>}
       </div>
       <div className="product-meta">
         <span>{categories.find((c) => c.id === product.category)?.label}</span>

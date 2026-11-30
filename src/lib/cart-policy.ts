@@ -1,4 +1,7 @@
 export interface CartItem { variantId: string; quantity: number; unitPriceCents?: number }
+export function cartReviewKey(items: CartItem[]) {
+  return JSON.stringify([...new Set(items.map(({ variantId }) => variantId))].sort().map((variantId) => ({ variantId, quantity: 1 })));
+}
 export function cartSignature(items: CartItem[]) {
   return JSON.stringify(items.map(({ variantId, quantity }) => ({ variantId, quantity })).sort((a, b) => a.variantId.localeCompare(b.variantId)));
 }

@@ -205,3 +205,23 @@ El límite local es por navegador (cinco nuevas solicitudes por quince minutos),
 La recuperación automática conserva el identificador de solicitud y la firma del carrito en sessionStorage; no persiste nombre, dirección ni teléfono. No compartir el enlace privado. WhatsApp abre un mensaje preparado a partir del teléfono registrado; verificar su código de país antes de enviarlo. No se envían mensajes desde la aplicación sin acción del operador.
 
 La comprobación de producción detectó que Next puede construir request.url con la dirección interna del servidor. Se cambió la validación de origen de solicitudes y fotos para usar NEXT_PUBLIC_SITE_URL como origen canónico en producción. Configurar su dirección pública exacta, con HTTPS en el alojamiento, antes de compilar; al cambiarla, volver a construir la aplicación. No se confía en el Host recibido para aprobar un origen externo. Desarrollo también admite el origen de la petición local.
+
+## Próxima integración de Correo Argentino
+
+El envío de Órbita está a cargo del comprador. Puede elegir despacho desde San Miguel (referencia B1663) o CABA, Av. Antártida Argentina 1100 (referencia C1104). La selección se guarda en el pedido; no confundir estos puntos con un domicilio de retiro público.
+
+Según la última aclaración del titular, todavía no hay acceso a la API. Tener cuenta en el portal MiCorreo no equivale a contar con las credenciales de integración. Solicitar a Correo el alta y el manual de la API habilitada; distinguir MiCorreo (usuario/contraseña de integración y cuenta de cliente) de PAQ.AR con acuerdo/API Key. No compartir claves por chat ni guardarlas en archivos versionados. Los campos CORREO_API_USERNAME y CORREO_API_PASSWORD siguen pendientes; corresponden a la alternativa MiCorreo, no a cualquier contrato de PAQ.AR.
+
+Antes de activar cotizaciones:
+
+1. Confirmar el ambiente y el contrato de integración con Correo.
+2. Cargar credenciales exclusivamente en el servidor y en el entorno correspondiente del alojamiento.
+3. Confirmar los puntos de admisión y sus identificadores según el servicio; no usar sus direcciones como si fueran IDs de sucursal.
+4. Completar peso y dimensiones del paquete por presentación, cajas y reglas de consolidación para pedidos mixtos o de varios bultos.
+5. Cotizar según el origen elegido, destino y paquete real; mostrar modalidades y total vigentes antes de confirmar el pago.
+6. Si se cambia origen, destino o contenido, invalidar y recalcular la cotización. No reutilizar precios anteriores por aproximación.
+7. Probar fallos, expiración de tarifas y cobertura sin informar costo cero como si fuera envío gratis.
+8. Incorporar contratación y rótulos en una etapa posterior con confirmación e idempotencia; una cotización no equivale a comprar el envío.
+
+Manual oficial de MiCorreo: https://www.correoargentino.com.ar/MiCorreo/public/img/pag/apiMiCorreo.pdf
+Información de integración: https://www.correoargentino.com.ar/MiCorreo/public/preguntas-frecuentes

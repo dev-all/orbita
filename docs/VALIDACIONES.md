@@ -260,3 +260,11 @@ La publicación shop-orbita.vercel.app/admin/ingresar ya recibía las claves y r
 Prueba de regresión con el evaluador oficial de rutas de Next: las páginas administrativas y las rutas Clerk de scripts/API pasan por el proxy; catálogo, checkout, recursos de Next y prefijos parecidos ajenos permanecen fuera. La verificación en Vercel requiere desplegar la corrección y comprobar nuevamente el script y el formulario. Referencia: https://clerk.com/docs/guides/dashboard/dns-domains/proxy-fapi
 
 TypeScript, ESLint de los archivos modificados y las dos pruebas de rutas aprobaron antes de publicar la corrección.
+
+## Información de envíos y elección de despacho — 29 de noviembre de 2026
+
+ShippingInformation comparte la información en /ayuda, fichas y checkout, con dos puntos declarados por el titular y el aviso de envío a cargo del comprador. San Miguel utiliza el código de referencia 1663; CABA, 1104 y Av. Antártida Argentina 1100. La UI informa que son puntos de despacho, sin retiro público en Órbita. El comprador selecciona el origen al solicitar; se valida con enum y persiste en deliveryAddress.shippingOriginId por el servicio de pedidos existente. La administración muestra el origen. Los pedidos anteriores, sin campo, no se modifican.
+
+Pruebas: 11 casos de envíos, solicitudes y estados de pedidos aprobados; abarcan ambos orígenes, paso del dato entre schemas, rechazo de un origen ajeno y de importes inyectados, compatibilidad anterior y contenido de la información. TypeScript y ESLint aprobaron; git diff --check sin errores. /ayuda respondió 200 con ambos puntos y política de pago. /checkout respondió 200; su formulario requiere hidratación y selección de productos, por lo que esa consulta HTTP no verifica su interacción. No se generaron pedidos reales, cobros, rótulos ni solicitudes a la API de Correo.
+
+El titular aclaró finalmente que no dispone aún de acceso a la API. La integración automática permanece pendiente; no se usan como credenciales de integración las del portal ni se inventan tarifas. Las direcciones son los puntos indicados por el titular; no se acredita todavía su identificación o admisión operativa en la API. B1663 y C1104 se usan como referencias visibles, no como CPA completo de ocho caracteres.

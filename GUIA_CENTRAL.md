@@ -324,3 +324,15 @@ Siguen pendientes de integración externa: cobros automáticos de Mercado Pago, 
 ## Búsqueda directa de productos
 
 28 de noviembre de 2026: el buscador de la cabecera abre /buscar?q=... y presenta directamente la grilla de coincidencias, sin campañas ni secciones de descubrimiento encima. Conserva la consulta visible, permite filtrar por categoría, disponibilidad y precio, e informa cuando no hay coincidencias. Una búsqueda vacía muestra todos los productos publicados. Los enlaces anteriores /?q=... se redirigen conservando los filtros. No cambia datos del catálogo.
+
+## Instructivo de publicación en Vercel
+
+La guía paso a paso está en [publicacion_vercel.md](publicacion_vercel.md). Incluye GitHub/main, Neon, variables por entorno, Clerk, Google OAuth y Público externo, autorización administrativa, migraciones, reservas programadas, validación y diagnóstico de los errores observados. Actualizada el 29 de noviembre de 2026. Distingue las comprobaciones realizadas de los pasos aún pendientes de configuración.
+
+## Envíos y puntos de despacho — 29 de noviembre de 2026
+
+El titular confirmó que el envío siempre está a cargo del comprador y que este podrá elegir entre Correo Argentino — Sucursal San Miguel (B1663) y Correo Argentino de Av. Antártida Argentina 1100, Ciudad Autónoma de Buenos Aires (C1104). Se reemplaza el origen de referencia anterior 1643 por 1663. La última aclaración es que todavía no dispone de acceso a la API; no se consideran activas cotizaciones, etiquetas ni contratación automática.
+
+El componente compartido ShippingInformation informa ambos puntos en ayuda, ficha de producto y revisión de compra. El formulario permite elegir shippingOriginId y el servidor valida que sea san-miguel o caba-retiro. Se conserva en el JSON de entrega del pedido y se muestra en la administración. Las solicitudes anteriores sin origen se mantienen compatibles y el panel indica A confirmar. No se requiere migración. Los puntos de despacho no se presentan como locales o puntos de retiro de Órbita.
+
+La cotización continúa a cargo del equipo antes del pago; no se anuncia una tarifa ni un plazo de transporte inventados. Próximo trabajo: gestionar credenciales específicas de integración, verificar los identificadores operativos de ambos puntos, completar embalajes y conectar la cotización según origen elegido, destino y bultos. Mantener el costo a cargo del comprador.

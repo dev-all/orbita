@@ -6,6 +6,7 @@ import { normalizeInstagramUrl } from "@/lib/media";
 import type { Product } from "@/lib/types";
 import { availableQuantity, defaultVariant, formatMoney } from "@/lib/commerce";
 import { useCart } from "@/lib/cart-store";
+import { ShippingInformation } from "./shipping-information";
 
 export function ProductDetail({ product }: { product: Product }) {
   const [selected, setSelected] = useState(defaultVariant(product).id);
@@ -55,7 +56,7 @@ export function ProductDetail({ product }: { product: Product }) {
         <button
           className="button full"
           disabled={!available}
-          onClick={() => add(variant.id, available, variant.priceCents)}
+          onClick={() => add(variant.id, available, variant.priceCents, product)}
         >
           <ShoppingBag size={19} />
           {available ? "Agregar al carrito" : "Sin disponibilidad"}
@@ -104,7 +105,7 @@ export function ProductDetail({ product }: { product: Product }) {
           </details>
           <details>
             <summary>¿Cómo sé cuánto cuesta el envío?<ChevronDown size={18} aria-hidden="true" /></summary>
-            <p>Despachamos desde San Miguel y enviamos a domicilio. Al crear tu solicitud, nos indicás la dirección y te contactamos para confirmar el costo del envío antes de coordinar el pago.</p>
+            <p>El envío está a cargo del comprador. Podés elegir despacho desde San Miguel o Ciudad de Buenos Aires. Te confirmamos el costo según tu destino y el paquete antes de coordinar el pago.</p>
           </details>
           <details>
             <summary>¿Tengo que pagar al hacer la solicitud?<ChevronDown size={18} aria-hidden="true" /></summary>
@@ -112,6 +113,7 @@ export function ProductDetail({ product }: { product: Product }) {
           </details>
         </div>
       </div>
+      <ShippingInformation compact />
       <div className="product-decision-action">
         <div><strong>{product.name}</strong><span>{variant.color} · {variant.label}</span></div>
         <div className="product-decision-buy">

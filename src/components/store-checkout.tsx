@@ -11,6 +11,8 @@ import { cartSignature } from "@/lib/cart-policy";
 import { useCartReview } from "./use-cart-review";
 import { useUnsavedForm } from "./unsaved-changes";
 import { useFormFeedback } from "./form-feedback";
+import { ShippingInformation } from "./shipping-information";
+import { shippingOrigins } from "@/lib/shipping";
 const subscribe = () => () => {};
 function newRequest() {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
@@ -62,7 +64,7 @@ export function StoreCheckout({ products, reservationMinutes }: { products: Prod
     feedback.clear(); setError(""); const element = event.currentTarget; const form = new FormData(element);
     const parsed = storeOrderSchema.safeParse({ ...identity,
       customer: { name: form.get("name"), phone: form.get("phone"), email: form.get("email") },
-      delivery: { method: form.get("method"), postalCode: form.get("postalCode"), address: form.get("address"), city: form.get("city"), province: form.get("province") },
+      delivery: { method: form.get("method"), shippingOriginId: form.get("shippingOriginId"), postalCode: form.get("postalCode"), address: form.get("address"), city: form.get("city"), province: form.get("province") },
       expectedSubtotalCents: subtotal, items: cart.items.map(({ variantId, quantity }) => ({ variantId, quantity })) });
     if (!parsed.success) { feedback.report(element, parsed.error.issues, (path) => path[0] === "customer" || path[0] === "delivery" ? String(path[1]) : String(path[0])); return; }
     setBusy(true);
@@ -90,6 +92,7 @@ export function StoreCheckout({ products, reservationMinutes }: { products: Prod
           <label>Nombre y apellido<input name="name" {...feedback.attributes("name")} autoComplete="name" maxLength={120} /></label>
           <label>Teléfono con código de país<input name="phone" {...feedback.attributes("phone")} type="tel" autoComplete="tel" maxLength={25} /></label>
           <label>Email (opcional)<input name="email" {...feedback.attributes("email")} type="email" autoComplete="email" maxLength={254} /></label>
+          <label>Despachar desde<select name="shippingOriginId" defaultValue="san-miguel" required>{shippingOrigins.map((origin) => <option key={origin.id} value={origin.id}>{origin.name} · {origin.postalLabel}</option>)}</select></label>
           <label>Entrega<select name="method"><option value="NATIONAL">Envío nacional</option><option value="LOCAL">Reparto local</option></select></label>
           <label>Dirección y número<input name="address" {...feedback.attributes("address")} autoComplete="street-address" maxLength={250} /></label>
           <label>Localidad<input name="city" {...feedback.attributes("city")} autoComplete="address-level2" maxLength={100} /></label>
@@ -98,7 +101,8 @@ export function StoreCheckout({ products, reservationMinutes }: { products: Prod
         </fieldset>
         {error && <div className="form-error-summary" role="alert"><p>{error}</p><Link href={`/pedido/${identity.accessToken}`} target="_blank" rel="noopener noreferrer">Comprobar si mi solicitud se creó</Link></div>}
         <button className="button full" disabled={busy || recovery !== "ready" || invalid || review.checking || !!review.error}>{busy && <LoaderCircle className="admin-save-spinner" size={18} aria-hidden="true" />}{busy ? "Reservando productos…" : "Crear solicitud y reservar productos"}</button>
-        <p className="summary-hint">El importe del envío se informará antes de coordinar el pago. Conservá el enlace privado que recibirás al confirmar.</p>
+        <p className="summary-hint">El envío está a tu cargo. Te informamos su importe antes de coordinar el pago. Conservá el enlace privado que recibirás al confirmar.</p>
+        <ShippingInformation compact />
       </form>
       <aside className="order-summary"><h2>Tu selección</h2>{lines.filter(() => !review.checking || review.products.length > 0).map((line) => <div className="summary-line" key={line.item.variantId}><span>{line.product?.name ?? "Artículo no disponible"}<small>{line.variant?.color} · {line.variant?.label} · {line.item.quantity} unidades</small>
         {(line.issue || line.priceChanged || line.product?.isDemo !== false || line.variant?.sourcing !== "STOCK") && <small className="cart-line-warning">{line.issue ?? (line.product?.isDemo !== false ? "Este artículo necesita revisión del equipo antes de solicitarlo." : line.variant?.sourcing !== "STOCK" ? "Consultá disponibilidad antes de solicitar este artículo." : "Aceptá el precio actualizado desde el carrito.")}</small>}</span>

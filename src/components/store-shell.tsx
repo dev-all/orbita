@@ -27,7 +27,8 @@ export function StoreHeader() {
   const feedback = useCart((s) => s.feedback);
   const headerRef = useRef<HTMLElement>(null);
   const [headerVisible, setHeaderVisible] = useState(true);
-  const [showFeedback, setShowFeedback] = useState(false);
+  const [dismissedFeedback, setDismissedFeedback] = useState<number | null>(null);
+  const showFeedback = !!feedback && dismissedFeedback !== feedback.sequence;
   const count = items.reduce((n, i) => n + i.quantity, 0);
   useEffect(() => {
     const header = headerRef.current;
@@ -40,8 +41,7 @@ export function StoreHeader() {
   }, []);
   useEffect(() => {
     if (!feedback) return;
-    setShowFeedback(true);
-    const timeout = window.setTimeout(() => setShowFeedback(false), 3200);
+    const timeout = window.setTimeout(() => setDismissedFeedback(feedback.sequence), 3200);
     return () => window.clearTimeout(timeout);
   }, [feedback]);
   return (
@@ -70,11 +70,11 @@ export function StoreHeader() {
           <button
             className="cart-trigger"
             onClick={() => setOpen(true)}
-            aria-label={`Abrir carrito, ${count} artículos`}
+            aria-label={`Abrir mi compra, ${count} artículos`}
             aria-haspopup="dialog"
           >
             <ShoppingBag size={22} />
-            <span>Mi carrito</span>
+            <span>Mi compra</span>
             <b>{count}</b>
           </button>
         </div>
@@ -93,11 +93,11 @@ export function StoreHeader() {
         type="button"
         className="cart-trigger floating-cart-trigger"
         onClick={() => setOpen(true)}
-        aria-label={`Abrir carrito, ${count} artículos`}
+        aria-label={`Abrir mi compra, ${count} artículos`}
         aria-haspopup="dialog"
       >
         <ShoppingBag size={22} aria-hidden="true" />
-        <span>Mi carrito</span><b>{count}</b>
+        <span>Mi compra</span><b>{count}</b>
       </button>}
       <div className={`cart-add-feedback${!headerVisible ? " cart-add-feedback--floating" : ""}`} role="status" aria-live="polite" aria-atomic="true">
         {showFeedback && !open && <span key={feedback?.sequence}>{feedback?.message}</span>}
@@ -112,8 +112,8 @@ export function Benefits() {
       <div>
         <Truck />
         <span>
-          <strong>Desde San Miguel</strong>
-          <small>Envíos a todo el país</small>
+          <strong>Desde San Miguel y CABA</strong>
+          <small>Envío a cargo del comprador</small>
         </span>
       </div>
       <div>
@@ -167,7 +167,7 @@ export function StoreFooter() {
           <p>
             Bazar, mesa y pequeños detalles.
             <br />
-            Desde San Miguel, Buenos Aires.
+            Desde San Miguel y Ciudad de Buenos Aires.
           </p>
           <Link href="/admin">Vista de administración</Link>
         </div>
@@ -230,18 +230,18 @@ export function CartDrawer({ products }: { products: Product[] }) {
       <div className="cart-panel">
         <div className="drawer-header">
           <h2 id="cart-title">
-            Tu carrito <span>({cart.items.length})</span>
+            Tu compra <span>({cart.items.length})</span>
           </h2>
           <button
             className="icon-button"
-            aria-label="Cerrar carrito"
+            aria-label="Cerrar compra"
             onClick={() => cart.setOpen(false)}
           >
             <X />
           </button>
         </div>
         <div className="drawer-body">
-          {review.checking && !review.products.length ? <p role="status">Recuperando los artículos de tu carrito…</p> : !lines.length ? (
+          {review.checking && !review.products.length ? <p role="status">Recuperando los artículos de tu compra…</p> : !lines.length ? (
             <div className="empty-state">
               <ShoppingBag size={42} />
               <h3>Acá empieza algo lindo</h3>
@@ -321,7 +321,7 @@ export function CartDrawer({ products }: { products: Product[] }) {
             {review.checking && <p role="status">Comprobando precios y disponibilidad…</p>}
             {review.error && <p role="alert">{review.error} <button type="button" className="text-button" onClick={review.retry}>Reintentar</button></p>}
             {pricesChanged && <button type="button" className="text-button" onClick={() => cart.acceptPrices(lines.flatMap((line) => line.variant ? [{ variantId: line.variant.id, unitPriceCents: line.variant.priceCents }] : []))}>Aceptar precios actualizados</button>}
-            {invalid || pricesChanged || review.checking || review.error ? <button className="button full" disabled>Revisá el carrito para continuar</button> : <Link className="button full" href="/checkout" onClick={() => cart.setOpen(false)}>Revisar mi compra</Link>}
+            {invalid || pricesChanged || review.checking || review.error ? <button className="button full" disabled>Revisá tu compra para continuar</button> : <Link className="button full" href="/checkout" onClick={() => cart.setOpen(false)}>Revisar mi compra</Link>}
             <small>La disponibilidad se confirma al crear el pedido.</small>
           </div>
         )}
