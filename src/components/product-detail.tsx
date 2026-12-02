@@ -64,7 +64,7 @@ export function ProductDetail({ product }: { product: Product }) {
         <div className="detail-reassurance">
           <div>
             <Truck size={18} />
-            <span>Despacho desde San Miguel. Envío a domicilio.</span>
+            <span>Envío a domicilio. Organizamos el despacho según tu pedido.</span>
           </div>
           <div>
             <ShieldCheck size={18} />
@@ -105,7 +105,7 @@ export function ProductDetail({ product }: { product: Product }) {
           </details>
           <details>
             <summary>¿Cómo sé cuánto cuesta el envío?<ChevronDown size={18} aria-hidden="true" /></summary>
-            <p>El envío está a cargo del comprador. Podés elegir despacho desde San Miguel o Ciudad de Buenos Aires. Te confirmamos el costo según tu destino y el paquete antes de coordinar el pago.</p>
+            <p>El envío está a cargo del comprador. Nuestro equipo organiza el despacho desde San Miguel o Ciudad de Buenos Aires y te confirma la modalidad y el costo según tu destino y el paquete antes de coordinar el pago.</p>
           </details>
           <details>
             <summary>¿Tengo que pagar al hacer la solicitud?<ChevronDown size={18} aria-hidden="true" /></summary>

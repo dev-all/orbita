@@ -12,7 +12,6 @@ import { useCartReview } from "./use-cart-review";
 import { useUnsavedForm } from "./unsaved-changes";
 import { useFormFeedback } from "./form-feedback";
 import { ShippingInformation } from "./shipping-information";
-import { shippingOrigins, shippingOriginName } from "@/lib/shipping";
 import { DeliveryAddressFields } from "./delivery-address-fields";
 import { checkoutSteps, checkoutFormValues, checkoutStepIssues, checkoutIssueStep, checkoutFieldName } from "@/lib/checkout-flow";
 const subscribe = () => () => {};
@@ -135,8 +134,7 @@ export function StoreCheckout({ products, reservationMinutes }: { products: Prod
         </fieldset>
         <fieldset hidden={step !== 1} disabled={busy || recovery !== "ready"} className="checkout-fields checkout-fieldset">
           <legend>Domicilio de entrega</legend>
-          <label>Despachar desde<select name="shippingOriginId" defaultValue="san-miguel" required>{shippingOrigins.map((origin) => <option key={origin.id} value={origin.id}>{origin.name} · {origin.postalLabel}</option>)}</select></label>
-          <label>Entrega<select name="method"><option value="NATIONAL">Envío nacional</option><option value="LOCAL">Reparto local</option></select></label>
+          <p className="address-hint">Completá dónde querés recibir tu compra. Nuestro equipo organizará el despacho y te confirmará la modalidad y el costo antes del pago.</p>
           <DeliveryAddressFields feedback={feedback} />
         </fieldset>
         {step === 2 && confirmation && <section className="checkout-confirmation" aria-label="Revisión de la solicitud">
@@ -144,7 +142,7 @@ export function StoreCheckout({ products, reservationMinutes }: { products: Prod
             <p>{confirmation.customer.name}</p><p>DNI {confirmation.customer.dni}</p><p>+{confirmation.customer.phone}</p><p>{confirmation.customer.email}</p></div>
           <div className="checkout-review-card"><header><h3>Entrega</h3><button type="button" className="text-button" disabled={busy} onClick={() => moveTo(1)}>Editar entrega</button></header>
             <p>{confirmation.delivery.address}</p><p>{confirmation.delivery.city} · {confirmation.delivery.province}</p><p>CP {confirmation.delivery.postalCode}</p>
-            <p>Despacho desde {shippingOriginName(confirmation.delivery.shippingOriginId)} · {confirmation.delivery.method === "LOCAL" ? "Reparto local" : "Envío nacional"}</p>
+            <p>Modalidad y punto de despacho pendientes de confirmar por nuestro equipo.</p>
             <p>{confirmation.delivery.addressReview === "CUSTOMER_CONFIRMED" ? "Dirección sugerida confirmada por vos." : "Dirección para revisión del equipo."}</p>
             <strong>Envío a tu cargo · Importe pendiente de cotizar</strong></div>
           <div className="checkout-review-card checkout-payment-note"><h3>Pago por Mercado Pago</h3><p>Una vez confirmado el costo de envío, coordinamos el pago con vos. Al enviar esta solicitud no se realiza ningún cobro.</p></div>

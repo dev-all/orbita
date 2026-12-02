@@ -29,7 +29,7 @@ test("revisión identifica cambios de precio, exceso de stock y artículos retir
 test("solicitud pública rechaza precio, identidad, envío y variantes duplicadas inyectados", () => {
   const input = { requestKey: randomUUID(), accessToken: randomBytes(32).toString("base64url"),
     customer: { name: "Cliente ficticio", phone: "+54 11 0000-0000", email: "cliente-checkout@example.test", dni: "30123456" },
-    delivery: { method: "NATIONAL", postalCode: "1643", address: "Dirección ficticia 123", city: "Prueba", province: "Prueba" },
+    delivery: { postalCode: "1643", address: "Dirección ficticia 123", city: "Prueba", province: "Prueba" },
     expectedSubtotalCents: 100, items: [{ variantId: "fixture", quantity: 1 }] };
   const parsed = storeOrderSchema.parse(input);
   assert.deepEqual(storeOrderSchema.parse(parsed), parsed);

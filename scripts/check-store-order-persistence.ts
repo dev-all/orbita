@@ -22,10 +22,13 @@ async function main() {
       variants: { create: { id: variantId, sku: variantId, color: "Prueba", label: "Fixture", priceCents: 10000, stock: 5 } } } });
     const data = storeOrderSchema.parse({ requestKey: randomUUID(), accessToken: token,
       customer: { name: "Cliente ficticio web", phone: "+54 11 0000-0000", email: `${fixture.toLowerCase()}@example.test`, dni: "30123456" },
-      delivery: { method: "NATIONAL", postalCode: "1663", address: "Dirección ficticia 123", city: "Prueba", province: "Buenos Aires",
+      delivery: { postalCode: "1663", address: "Dirección ficticia 123", city: "Prueba", province: "Buenos Aires",
         addressParts: { streetName: "Dirección ficticia", streetNumber: "123", floor: "", apartment: "", provinceId: "06" }, addressReview: "MANUAL_REVIEW",
       }, expectedSubtotalCents: 20000, items: [{ variantId, quantity: 2 }] });
     const id = await createStoreOrder(db, data);
+    const initialDelivery = (await get(id)).deliveryAddress as Record<string, unknown>;
+    assert.equal("method" in initialDelivery, false);
+    assert.equal("shippingOriginId" in initialDelivery, false);
     assert.equal(((await get(id)).deliveryAddress as { recipientDni?: string }).recipientDni, data.customer.dni);
     assert.equal(((await get(id)).deliveryAddress as { addressReview?: string }).addressReview, "MANUAL_REVIEW");
     assert.equal(((await get(id)).deliveryAddress as { addressParts?: { streetNumber: string } }).addressParts?.streetNumber, "123");
@@ -37,14 +40,19 @@ async function main() {
     for (const key of ["customerName", "customerPhone", "customerEmail", "deliveryAddress", "recipientDni", "dni", "id", "publicTokenHash"]) assert.equal(key in receipt, false);
     assert.equal(await storeOrderReceipt(db, secondToken), null);
     await assert.rejects(changeManagedOrder(db, await command(id, "PAY", { reference: `TEST-${randomUUID()}`, amountCents: 20000, verified: true }), fixture), OrderError);
-    await changeManagedOrder(db, await command(id, "QUOTE", { shippingCents: 3000, confirmed: true }), fixture);
+    await changeManagedOrder(db, await command(id, "QUOTE", { shippingCents: 3000, method: "LOCAL", shippingOriginId: "caba-retiro", confirmed: true }), fixture);
+    const quotedDelivery = (await get(id)).deliveryAddress as Record<string, unknown>;
+    assert.equal(quotedDelivery.method, "LOCAL");
+    assert.equal(quotedDelivery.shippingOriginId, "caba-retiro");
+    assert.equal(quotedDelivery.recipientDni, data.customer.dni);
+    assert.equal(quotedDelivery.addressReview, "MANUAL_REVIEW");
     assert.equal((await get(id)).status, "PENDING"); assert.equal((await get(id)).totalCents, 23000);
     assert.equal((await storeOrderReceipt(db, token))?.shippingQuoted, true);
     await changeManagedOrder(db, await command(id, "PAY", { reference: `TEST-${randomUUID()}`, amountCents: 23000, verified: true }), fixture);
     assert.equal((await inventory()).stock, 3); assert.equal((await inventory()).reserved, 0);
     const expired = await createStoreOrder(db, { ...data, requestKey: randomUUID(), accessToken: secondToken });
     await db.order.update({ where: { id: expired }, data: { reservationExpiresAt: new Date(Date.now() - 60000) } });
-    await assert.rejects(changeManagedOrder(db, await command(expired, "QUOTE", { shippingCents: 3000, confirmed: true }), fixture), OrderError);
+    await assert.rejects(changeManagedOrder(db, await command(expired, "QUOTE", { shippingCents: 3000, method: "NATIONAL", shippingOriginId: "san-miguel", confirmed: true }), fixture), OrderError);
     assert.equal(await expireReservations(db, 25, new Date(), [variantId]), 1);
     assert.equal(await expireReservations(db, 25, new Date(), [variantId]), 0);
     assert.equal((await inventory()).reserved, 0);

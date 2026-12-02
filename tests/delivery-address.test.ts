@@ -37,7 +37,7 @@ test("la dirección estructurada requiere confirmación y admite revisión manua
   const parts = addressPartsSchema.parse({ streetName: "Belgrano", streetNumber: "1398", floor: "2", apartment: "B", provinceId: "06", localityId: "06760010" });
   const data = {
     requestKey: randomUUID(), accessToken: "a".repeat(43), customer: { name: "María Pérez", dni: "30123456", phone: "+54 9 11 1234 5678", email: "test@example.com" },
-    delivery: { method: "NATIONAL", province: "Buenos Aires", city: "San Miguel", postalCode: "1663", address: formatDeliveryAddress(parts), addressParts: parts },
+    delivery: { province: "Buenos Aires", city: "San Miguel", postalCode: "1663", address: formatDeliveryAddress(parts), addressParts: parts },
     expectedSubtotalCents: 100, items: [{ variantId: "fixture", quantity: 1 }],
   };
   assert.equal(storeOrderSchema.safeParse(data).success, false);

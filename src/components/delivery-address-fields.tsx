@@ -1,13 +1,13 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { argentinaProvinces, formatDeliveryAddress } from "@/lib/delivery-address";
+import { exactDeliveryLocality, canSuggestDeliveryAddress, type DeliveryLocality } from "@/lib/delivery-locality";
 import type { useFormFeedback } from "./form-feedback";
 
-type Locality = { id: string; name: string; department: string; censusId: string | null };
 type Suggestion = { label: string; streetName: string; streetNumber: string };
 export function DeliveryAddressFields({ feedback }: { feedback: ReturnType<typeof useFormFeedback> }) {
   const [values, setValues] = useState({ provinceId: "", city: "", localityId: "", streetName: "", streetNumber: "", floor: "", apartment: "", postalCode: "" });
-  const [localities, setLocalities] = useState<Locality[]>([]);
+  const [localities, setLocalities] = useState<DeliveryLocality[]>([]);
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
@@ -29,21 +29,36 @@ export function DeliveryAddressFields({ feedback }: { feedback: ReturnType<typeo
   async function search(kind: "localities" | "addresses") {
     active.current?.abort(); const controller = new AbortController(); active.current = controller;
     const current = ++version.current; setBusy(true); setNotice(""); setSuggestions([]);
-    const body = kind === "localities" ? { action: kind, provinceId: values.provinceId, query: values.city }
-      : { action: kind, provinceId: values.provinceId, localityId: selected?.censusId, streetName: values.streetName, streetNumber: values.streetNumber };
     try {
-      const response = await fetch("/api/delivery/georef", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
-        cache: "no-store", signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]) });
-      const data = await response.json();
-      if (!response.ok) throw new Error();
-      if (current !== version.current) return;
-      if (kind === "localities") {
-        setLocalities(data.localities ?? []);
-        setNotice(data.localities?.length ? "Elegí tu localidad entre las coincidencias." : "No encontramos la localidad. Podés escribirla y enviar la dirección para revisión.");
-      } else {
-        setSuggestions(data.addresses ?? []);
-        setNotice(data.addresses?.length ? "Revisá las sugerencias y confirmá la que corresponde." : "No encontramos una coincidencia. Podés conservar los datos y enviarlos para revisión.");
+      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]);
+      const request = async (body: object) => {
+        const response = await fetch("/api/delivery/georef", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), cache: "no-store", signal });
+        const data = await response.json();
+        if (!response.ok) throw new Error();
+        return data;
+      };
+      let locality = selected;
+      if (kind === "localities" || !locality) {
+        const data = await request({ action: "localities", provinceId: values.provinceId, query: values.city.trim() });
+        if (current !== version.current) return;
+        const matches: DeliveryLocality[] = data.localities ?? [];
+        setLocalities(matches);
+        locality = exactDeliveryLocality(values.city, matches);
+        if (locality) {
+          const match = locality;
+          setValues((previous) => ({ ...previous, localityId: match.id, city: match.name }));
+          setConfirmed(""); setManual(false);
+          setNotice(kind === "localities" ? "Localidad encontrada. Ya podés buscar la dirección sugerida." : "Localidad encontrada. Buscando coincidencias para tu dirección…");
+        } else {
+          setNotice(matches.length ? "Encontramos varias posibilidades o nombres similares. Elegí tu localidad y volvé a buscar la dirección." : "No encontramos la localidad. Podés conservar tus datos y enviarlos para revisión.");
+        }
+        if (kind === "localities" || !locality) return;
       }
+      if (!locality?.censusId) { setNotice("Esta localidad no tiene sugerencias de dirección disponibles. Podés enviarla para revisión."); return; }
+      const data = await request({ action: "addresses", provinceId: values.provinceId, localityId: locality.censusId, streetName: values.streetName.trim(), streetNumber: values.streetNumber.trim() });
+      if (current !== version.current) return;
+      setSuggestions(data.addresses ?? []);
+      setNotice(data.addresses?.length ? "Revisá las sugerencias y confirmá la que corresponde." : "No encontramos una coincidencia. Podés conservar los datos y enviarlos para revisión.");
     } catch {
       if (!controller.signal.aborted && current === version.current) setNotice("Las sugerencias no están disponibles. Podés completar la dirección y enviarla para revisión.");
     } finally { if (current === version.current) setBusy(false); }
@@ -73,8 +88,8 @@ export function DeliveryAddressFields({ feedback }: { feedback: ReturnType<typeo
       <label>Departamento<input name="apartment" value={values.apartment} maxLength={20} onChange={(event) => edit("apartment", event.target.value)} /></label>
     </div></details>
     <label>Código postal<input name="postalCode" value={values.postalCode} {...feedback.attributes("postalCode")} autoComplete="postal-code" required maxLength={8} placeholder="Ej.: 1663 o B1663ABC" onChange={(event) => edit("postalCode", event.target.value.toUpperCase())} /><small>4 números o el CPA completo. Las sugerencias no confirman el código postal.</small></label>
-    <button type="button" className="button address-search" disabled={busy || !selected?.censusId || values.streetName.trim().length < 2 || !/^\d{1,6}$/.test(values.streetNumber)} onClick={() => void search("addresses")}>Buscar dirección sugerida</button>
-    {!selected && <p className="address-hint">Para consultar sugerencias, elegí primero una localidad encontrada. Si no figura, podés cargarla manualmente.</p>}
+    <button type="button" className="button address-search" disabled={busy || !canSuggestDeliveryAddress(values)} onClick={() => void search("addresses")}>{busy ? "Buscando…" : "Buscar dirección sugerida"}</button>
+    <p className="address-hint">{values.streetNumber.trim().toUpperCase() === "S/N" ? "Las direcciones sin número se envían para revisión del equipo." : "Completá provincia, localidad, calle y altura para buscar. Si hay localidades con nombres similares, te pediremos elegir la correcta."}</p>
     <div className="address-status" role="status">{notice}</div>
     {suggestions.length > 0 && <ul className="address-suggestions">{suggestions.map((suggestion, index) => <li key={`${suggestion.label}-${index}`}><span>{suggestion.label}</span>
       <button type="button" className="text-button" onClick={() => {
@@ -82,7 +97,7 @@ export function DeliveryAddressFields({ feedback }: { feedback: ReturnType<typeo
         setValues(next); setConfirmed(JSON.stringify(next)); setManual(false); setSuggestions([]); setNotice("Confirmaste la dirección sugerida. Revisá también piso, departamento y código postal.");
       }}>Usar esta dirección</button></li>)}</ul>}
     {review === "CUSTOMER_CONFIRMED" && <p className="address-confirmed">Dirección sugerida confirmada por vos.</p>}
-    <label className="check-label address-manual"><input type="checkbox" name="manualAddressConfirmation" {...feedback.attributes("manualAddressConfirmation")} checked={manual && review === "MANUAL_REVIEW"} onChange={(event) => { setManual(event.target.checked); setConfirmed(event.target.checked ? signature : ""); }} />Revisé los datos y prefiero enviar esta dirección para revisión del equipo.</label>
+    <label className="check-label address-manual"><input type="checkbox" name="manualAddressConfirmation" {...feedback.attributes("manualAddressConfirmation")} checked={manual && review === "MANUAL_REVIEW"} onChange={(event) => { active.current?.abort(); version.current++; setBusy(false); setSuggestions([]); setNotice(""); setManual(event.target.checked); setConfirmed(event.target.checked ? signature : ""); }} />Revisé los datos y prefiero enviar esta dirección para revisión del equipo.</label>
     <p className="address-hint">Las sugerencias ayudan a corregir la dirección; no garantizan la entrega. No cambian tus datos sin tu confirmación.</p>
     <a className="address-attribution" href="https://www.argentina.gob.ar/georef" target="_blank" rel="noopener noreferrer">Fuente de sugerencias: Servicio Georef – argentina.gob.ar/georef</a>
   </div>;

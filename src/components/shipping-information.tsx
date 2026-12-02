@@ -8,16 +8,16 @@ export function ShippingInformation({ compact = false }: { compact?: boolean }) 
       <Heading>Tu pedido, hasta donde estés</Heading>
       <p>Envíos por Correo Argentino, a cargo del comprador.</p>
     </div></div>
-    <p>Elegí el punto de despacho al completar tu compra. Te confirmamos la modalidad, el costo y el plazo de entrega antes de coordinar el pago.</p>
+    <p>Indicá dónde querés recibir tu compra. Nuestro equipo define el punto de despacho y te confirma la modalidad, el costo y el plazo de entrega antes de coordinar el pago.</p>
     <details className="shipping-origins" open={!compact}>
-      <summary>Dos puntos de despacho para elegir</summary>
+      <summary>Desde dónde despachamos</summary>
       <ul>{shippingOrigins.map((origin) => <li key={origin.id}>
         <MapPin size={18} aria-hidden="true" /><div><strong>{origin.name} <span>{origin.postalLabel}</span></strong><p>{origin.location}</p></div>
       </li>)}</ul>
     </details>
     {!compact && <ol className="shipping-steps">
-      <li><strong>Elegí el origen</strong><span>San Miguel o Ciudad de Buenos Aires.</span></li>
       <li><strong>Indicá tu destino</strong><span>Completá tu código postal y los datos de entrega.</span></li>
+      <li><strong>Organizamos el despacho</strong><span>Revisamos tu pedido y definimos el origen y la modalidad de entrega.</span></li>
       <li><strong>Confirmá el envío</strong><span>Revisá el costo total informado por nuestro equipo antes del pago.</span></li>
       <li><strong>Seguí tu pedido</strong><span>Recibí el código de seguimiento cuando se despache.</span></li>
     </ol>}

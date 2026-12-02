@@ -6,7 +6,7 @@ export const checkoutCustomerSchema = createOrderSchema.shape.customer.extend({
   name: checkoutNameSchema, dni: checkoutDniSchema, email: checkoutEmailSchema,
 });
 export const accessTokenSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
-export const checkoutDeliverySchema = createOrderSchema.shape.delivery.omit({ shippingConfirmed: true }).superRefine((delivery, ctx) => {
+export const checkoutDeliverySchema = createOrderSchema.shape.delivery.omit({ shippingConfirmed: true, method: true, shippingOriginId: true }).superRefine((delivery, ctx) => {
   const parts = delivery.addressParts;
   if (parts) {
     if (!delivery.addressReview) ctx.addIssue({ code: "custom", message: "Confirmá la dirección sugerida o elegí enviarla para revisión.", path: ["addressReview"] });

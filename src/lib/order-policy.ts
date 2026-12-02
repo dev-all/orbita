@@ -43,6 +43,7 @@ const reference = z.string().trim().min(6).max(80).regex(/^[A-Za-z0-9._:-]+$/, "
 export const orderCommandSchema = z.discriminatedUnion("action", [
   z.object({ ...commandBase, action: z.literal("REOPEN"), confirmed: z.literal(true, { error: "Confirmá que el cliente quiere retomar la solicitud." }) }).strict(),
   z.object({ ...commandBase, action: z.literal("QUOTE"), shippingCents: money,
+    method: z.enum(["LOCAL", "NATIONAL"]), shippingOriginId: z.enum(shippingOriginIds),
     confirmed: z.literal(true, { error: "Confirmá la modalidad y el costo de envío con el cliente." }) }).strict(),
   z.object({ ...commandBase, action: z.literal("PAY"), reference, amountCents: money,
     verified: z.literal(true, { error: "Confirmá que verificaste la acreditación en Mercado Pago." }) }).strict(),

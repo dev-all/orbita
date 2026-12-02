@@ -18,7 +18,7 @@ test("el primer paso valida solo los datos personales, sin exigir entrega antici
 });
 test("la entrega exige confirmación y conserva la información necesaria al revisar", () => {
   const data = form();
-  for (const [key, value] of Object.entries({ method: "NATIONAL", shippingOriginId: "caba-retiro", postalCode: "1663", address: "Belgrano 1398, Piso 2, Depto. B", city: "San Miguel", province: "Buenos Aires", provinceId: "06", localityId: "06760010", streetName: "Belgrano", streetNumber: "1398", floor: "2", apartment: "B", addressReview: "" })) data.set(key, value);
+  for (const [key, value] of Object.entries({ postalCode: "1663", address: "Belgrano 1398, Piso 2, Depto. B", city: "San Miguel", province: "Buenos Aires", provinceId: "06", localityId: "06760010", streetName: "Belgrano", streetNumber: "1398", floor: "2", apartment: "B", addressReview: "" })) data.set(key, value);
   const issues = checkoutStepIssues(1, checkoutFormValues(data));
   assert.equal(checkoutIssueStep(issues), 1);
   assert.ok(issues.some((issue) => checkoutFieldName(issue.path) === "manualAddressConfirmation"));
@@ -27,7 +27,8 @@ test("la entrega exige confirmación y conserva la información necesaria al rev
   const captured = checkoutFormValues(data);
   assert.equal(captured.customer.dni, "30123456");
   assert.equal(captured.delivery.addressParts.floor, "2");
-  assert.equal(captured.delivery.shippingOriginId, "caba-retiro");
+  assert.equal("shippingOriginId" in captured.delivery, false);
+  assert.equal("method" in captured.delivery, false);
   data.set("phone", "abc");
   assert.equal(checkoutIssueStep([...checkoutStepIssues(0, checkoutFormValues(data)), ...checkoutStepIssues(1, checkoutFormValues(data))]), 0);
 });
