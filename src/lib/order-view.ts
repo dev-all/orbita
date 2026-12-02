@@ -8,7 +8,7 @@ export interface OrderSummary {
 export interface OrderDetail extends OrderSummary {
   customerPhone: string; customerEmail: string | null; notes: string | null;
   subtotalCents: number; shippingCents: number; carrier: string | null; trackingCode: string | null;
-  delivery: { method?: string; postalCode?: string; address?: string; city?: string; province?: string; shippingOriginId?: string; recipientDni?: string; addressReview?: "CUSTOMER_CONFIRMED" | "MANUAL_REVIEW" } | null;
+  delivery: { method?: string; postalCode?: string; postalCodePending?: boolean; postalCodeReviewed?: boolean; address?: string; city?: string; province?: string; shippingOriginId?: string; recipientDni?: string; addressReview?: "CUSTOMER_CONFIRMED" | "MANUAL_REVIEW" } | null;
   items: { id: string; productName: string; sku: string; color: string; variantLabel: string | null; quantity: number; unitPriceCents: number; leadDays: number }[];
   payments: { provider: string; reference: string; status: string; amountCents: number }[];
   events: { id: string; action: string; toStatus: OrderState; note: string; createdAt: string; system: boolean }[];

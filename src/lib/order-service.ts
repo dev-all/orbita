@@ -79,7 +79,7 @@ export async function expireReservations(db: PrismaClient, limit = 25, now = new
   return expired;
 }
 
-type ManagedOrderInput = Omit<CreateOrder, "delivery"> & { delivery: Omit<CreateOrder["delivery"], "method"> & { method?: CreateOrder["delivery"]["method"] } };
+type ManagedOrderInput = Omit<CreateOrder, "delivery"> & { delivery: Omit<CreateOrder["delivery"], "method"> & { method?: CreateOrder["delivery"]["method"]; postalCodePending?: boolean } };
 export async function createManagedOrder(db: PrismaClient, input: ManagedOrderInput, actorId: string, now = new Date(), source?: { channel: "WEB"; tokenHash: string }) {
   if (!actorId) throw new OrderError("Falta la identidad del administrador.");
   if (!source && !input.delivery.method) throw new OrderError("Definí la modalidad de entrega del pedido.");
@@ -127,7 +127,7 @@ export async function createManagedOrder(db: PrismaClient, input: ManagedOrderIn
         shippingQuoted: !source, publicTokenHash: source?.tokenHash,
         customerId: customer.id, customerName: data.customer.name, customerPhone: data.customer.phone,
         customerEmail: data.customer.email, deliveryAddress: {
-          ...data.delivery, ...(source ? { shippingConfirmed: false } : {}),
+          ...data.delivery, ...(source ? { shippingConfirmed: false, postalCodeReviewed: false } : {}),
           ...(data.customer.dni ? { recipientDni: data.customer.dni } : {}),
         },
         subtotalCents, shippingCents: data.shippingCents, totalCents,
@@ -184,7 +184,7 @@ export async function changeManagedOrder(db: PrismaClient, command: OrderCommand
       if (order.subtotalCents + command.shippingCents > 999999999) throw new OrderError("Revisá el importe del envío.");
       changes.shippingCents = command.shippingCents; changes.totalCents = order.subtotalCents + command.shippingCents;
       changes.shippingQuoted = true;
-      changes.deliveryAddress = { ...(order.deliveryAddress as Prisma.JsonObject), method: command.method, shippingOriginId: command.shippingOriginId, shippingConfirmed: true };
+      changes.deliveryAddress = { ...(order.deliveryAddress as Prisma.JsonObject), method: command.method, shippingOriginId: command.shippingOriginId, postalCode: command.postalCode, postalCodePending: false, postalCodeReviewed: true, shippingConfirmed: true };
       const minutes = paymentReservationMinutes();
       changes.reservationExpiresAt = new Date(now.getTime() + minutes * 60000);
       status = "PENDING"; note = `Modalidad y costo de envío confirmados con el cliente. Reserva renovada por ${minutes} minutos.`;

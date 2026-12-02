@@ -5,7 +5,7 @@ export const checkoutSteps = ["Tus datos", "Entrega", "Revisar y confirmar"] as 
 export function checkoutFormValues(form: FormData) {
   return {
     customer: { name: form.get("name"), phone: form.get("phone"), email: form.get("email"), dni: form.get("dni") },
-    delivery: { postalCode: form.get("postalCode"), address: form.get("address"), city: form.get("city"), province: form.get("province"),
+    delivery: { postalCode: form.get("postalCode"), postalCodePending: form.has("postalCodePending"), address: form.get("address"), city: form.get("city"), province: form.get("province"),
       addressReview: form.get("addressReview"), addressParts: { streetName: form.get("streetName"), streetNumber: form.get("streetNumber"), floor: form.get("floor"), apartment: form.get("apartment"), provinceId: form.get("provinceId"), ...(form.get("localityId") ? { localityId: form.get("localityId") } : {}) },
     },
   };

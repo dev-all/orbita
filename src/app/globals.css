@@ -2821,3 +2821,7 @@ form [aria-invalid="true"] { border-color: #a63830 !important; box-shadow: 0 0 0
 @media (prefers-reduced-motion: reduce) { .checkout-summary-toggle svg { transition: none; } }
 .checkout-optional-address summary { font-size: 12px; color: var(--teal); cursor: pointer; min-height: 32px; }
 .checkout-optional-address[open] .delivery-address-row { margin-top: 12px; }
+.checkout-postal-code { display: grid; gap: 8px; }
+.postal-code-lookup { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; width: fit-content; max-width: 100%; font-size: 12px; }
+.checkout-postal-code .address-manual { min-height: 44px; align-items: center; }
+.checkout-postal-code input:disabled { background: #f4f5f3; color: var(--muted); cursor: not-allowed; }

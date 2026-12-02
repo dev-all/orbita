@@ -2,6 +2,7 @@ import { z } from "zod";
 import { shippingOriginIds } from "./shipping";
 import { checkoutDniSchema } from "./checkout-customer";
 import { addressPartsSchema, addressReviewSchema } from "./delivery-address";
+import { postalCodeSchema } from "./postal-code";
 
 export const orderStatuses = ["AWAITING_SHIPPING", "PENDING", "PAID", "PREPARING", "SHIPPED", "DELIVERED", "CANCELLED", "REVIEW", "EXPIRED"] as const;
 export type OrderState = typeof orderStatuses[number];
@@ -23,7 +24,7 @@ export const createOrderSchema = z.object({
   delivery: z.object({ method: z.enum(["LOCAL", "NATIONAL"]),
     shippingOriginId: z.enum(shippingOriginIds).optional(),
     addressParts: addressPartsSchema.optional(), addressReview: addressReviewSchema.optional(),
-    postalCode: z.string().trim().toUpperCase().regex(/^(?:\d{4}|[A-Z]\d{4}[A-Z]{3})$/, "Revisá el código postal."),
+    postalCode: postalCodeSchema,
     address: z.string().trim().min(5).max(250), city: z.string().trim().min(2).max(100),
     province: z.string().trim().min(2).max(100), shippingConfirmed: z.literal(true, { error: "Confirmá el costo de entrega acordado con el cliente." }),
   }).strict(),
@@ -44,6 +45,7 @@ export const orderCommandSchema = z.discriminatedUnion("action", [
   z.object({ ...commandBase, action: z.literal("REOPEN"), confirmed: z.literal(true, { error: "Confirmá que el cliente quiere retomar la solicitud." }) }).strict(),
   z.object({ ...commandBase, action: z.literal("QUOTE"), shippingCents: money,
     method: z.enum(["LOCAL", "NATIONAL"]), shippingOriginId: z.enum(shippingOriginIds),
+    postalCode: postalCodeSchema, postalCodeReviewed: z.literal(true, { error: "Revisá el código postal con el domicilio antes de confirmar el envío." }),
     confirmed: z.literal(true, { error: "Confirmá la modalidad y el costo de envío con el cliente." }) }).strict(),
   z.object({ ...commandBase, action: z.literal("PAY"), reference, amountCents: money,
     verified: z.literal(true, { error: "Confirmá que verificaste la acreditación en Mercado Pago." }) }).strict(),

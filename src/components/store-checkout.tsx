@@ -141,7 +141,7 @@ export function StoreCheckout({ products, reservationMinutes }: { products: Prod
           <div className="checkout-review-card"><header><h3>Tus datos</h3><button type="button" className="text-button" disabled={busy} onClick={() => moveTo(0)}>Editar datos</button></header>
             <p>{confirmation.customer.name}</p><p>DNI {confirmation.customer.dni}</p><p>+{confirmation.customer.phone}</p><p>{confirmation.customer.email}</p></div>
           <div className="checkout-review-card"><header><h3>Entrega</h3><button type="button" className="text-button" disabled={busy} onClick={() => moveTo(1)}>Editar entrega</button></header>
-            <p>{confirmation.delivery.address}</p><p>{confirmation.delivery.city} · {confirmation.delivery.province}</p><p>CP {confirmation.delivery.postalCode}</p>
+            <p>{confirmation.delivery.address}</p><p>{confirmation.delivery.city} · {confirmation.delivery.province}</p><p>{confirmation.delivery.postalCodePending ? "Código postal pendiente de revisión por nuestro equipo." : `CP ${confirmation.delivery.postalCode}`}</p>
             <p>Modalidad y punto de despacho pendientes de confirmar por nuestro equipo.</p>
             <p>{confirmation.delivery.addressReview === "CUSTOMER_CONFIRMED" ? "Dirección sugerida confirmada por vos." : "Dirección para revisión del equipo."}</p>
             <strong>Envío a tu cargo · Importe pendiente de cotizar</strong></div>

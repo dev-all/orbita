@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { argentinaProvinces, formatDeliveryAddress } from "@/lib/delivery-address";
 import { exactDeliveryLocality, canSuggestDeliveryAddress, type DeliveryLocality } from "@/lib/delivery-locality";
+import { postalCodeLookupUrl } from "@/lib/postal-code";
 import type { useFormFeedback } from "./form-feedback";
 
 type Suggestion = { label: string; streetName: string; streetNumber: string };
@@ -12,6 +13,7 @@ export function DeliveryAddressFields({ feedback }: { feedback: ReturnType<typeo
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [manual, setManual] = useState(false);
+  const [postalCodePending, setPostalCodePending] = useState(false);
   const [confirmed, setConfirmed] = useState("");
   const active = useRef<AbortController | null>(null);
   const version = useRef(0);
@@ -87,7 +89,13 @@ export function DeliveryAddressFields({ feedback }: { feedback: ReturnType<typeo
       <label>Piso<input name="floor" value={values.floor} maxLength={20} onChange={(event) => edit("floor", event.target.value)} /></label>
       <label>Departamento<input name="apartment" value={values.apartment} maxLength={20} onChange={(event) => edit("apartment", event.target.value)} /></label>
     </div></details>
-    <label>Código postal<input name="postalCode" value={values.postalCode} {...feedback.attributes("postalCode")} autoComplete="postal-code" required maxLength={8} placeholder="Ej.: 1663 o B1663ABC" onChange={(event) => edit("postalCode", event.target.value.toUpperCase())} /><small>4 números o el CPA completo. Las sugerencias no confirman el código postal.</small></label>
+    <div className="checkout-postal-code">
+      <label>Código postal<input name="postalCode" value={postalCodePending ? "" : values.postalCode} disabled={postalCodePending} {...feedback.attributes("postalCode")} autoComplete="postal-code" required={!postalCodePending} maxLength={8} placeholder={postalCodePending ? "Pendiente de revisión" : "Ej.: 1663 o B1663ABC"} onChange={(event) => edit("postalCode", event.target.value.toUpperCase())} /><small>4 números o el CPA completo. Las sugerencias no confirman el código postal.</small></label>
+      {postalCodePending && <input type="hidden" name="postalCode" value="" />}
+      <a className="text-button postal-code-lookup" href={postalCodeLookupUrl} target="_blank" rel="noopener noreferrer">Consultar mi código postal <span className="sr-only">en Correo Argentino (abre otra pestaña)</span><span aria-hidden="true">↗</span></a>
+      <label className="check-label address-manual"><input type="checkbox" name="postalCodePending" checked={postalCodePending} onChange={(event) => setPostalCodePending(event.target.checked)} />No conozco mi código postal</label>
+      {postalCodePending && <p className="address-hint" role="status">Podés continuar con tu domicilio completo. Nuestro equipo revisará el código postal antes de confirmar el envío y coordinar el pago.</p>}
+    </div>
     <button type="button" className="button address-search" disabled={busy || !canSuggestDeliveryAddress(values)} onClick={() => void search("addresses")}>{busy ? "Buscando…" : "Buscar dirección sugerida"}</button>
     <p className="address-hint">{values.streetNumber.trim().toUpperCase() === "S/N" ? "Las direcciones sin número se envían para revisión del equipo." : "Completá provincia, localidad, calle y altura para buscar. Si hay localidades con nombres similares, te pediremos elegir la correcta."}</p>
     <div className="address-status" role="status">{notice}</div>

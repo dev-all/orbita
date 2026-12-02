@@ -380,3 +380,17 @@ Los paneles y planes pueden cambiar. Ante diferencias de etiquetas o requisitos,
 
 
 Actualización de despachos: el comprador puede elegir San Miguel (B1663) o Correo Argentino de Av. Antártida Argentina 1100, CABA (C1104). Los puntos se definen en src/lib/shipping.ts y la elección se conserva en el pedido. El envío siempre está a cargo del comprador. La última aclaración del titular indica que todavía no dispone de credenciales de API; las tarifas se confirman por el equipo hasta completar la integración.
+
+### Buscar localidad/dirección devuelve 403 en shop-orbita.vercel.app
+
+Si la respuesta de /api/delivery/georef es 403 con Solicitud no permitida, la aplicación rechazó el origen antes de llamar a Georef. Revisar la configuración del despliegue:
+
+1. Abrir Vercel y seleccionar el proyecto que publica shop-orbita.vercel.app.
+2. Ir a Settings > Environment Variables y buscar NEXT_PUBLIC_SITE_URL.
+3. Establecer en Production el valor exacto https://shop-orbita.vercel.app, sin comillas, sin /checkout ni /admin. No copiar http://localhost:3000 del archivo local.
+4. Revisar si existe un valor específico de Production que reemplace el de otros entornos. Guardar el valor correcto.
+5. Ir a Deployments y volver a desplegar la rama main como Production. Editar la variable no modifica un despliegue ya construido.
+6. Esperar Ready y comprobar que ese despliegue atiende shop-orbita.vercel.app. Recargar con Ctrl + F5.
+7. En Entrega, seleccionar Ciudad Autónoma de Buenos Aires, escribir Retiro y pulsar Buscar localidad. La consulta debe devolver Retiro · Comuna 1. Si aparece 503, inspeccionar la respuesta: es un fallo diferente del 403.
+
+No deshabilitar la comprobación de origen para resolverlo. Esa misma configuración protege las solicitudes de compra y la subida de imágenes. Se confirmó que el proveedor Georef reconoce Retiro con provincia 02; no es necesario registrarse ni crear claves de Georef para esta búsqueda.

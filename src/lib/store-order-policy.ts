@@ -2,11 +2,20 @@ import { z } from "zod";
 import { createOrderSchema } from "./order-policy";
 import { checkoutNameSchema, checkoutDniSchema, checkoutEmailSchema } from "./checkout-customer";
 import { argentinaProvinces, formatDeliveryAddress } from "./delivery-address";
+import { postalCodeSchema } from "./postal-code";
 export const checkoutCustomerSchema = createOrderSchema.shape.customer.extend({
   name: checkoutNameSchema, dni: checkoutDniSchema, email: checkoutEmailSchema,
 });
 export const accessTokenSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
-export const checkoutDeliverySchema = createOrderSchema.shape.delivery.omit({ shippingConfirmed: true, method: true, shippingOriginId: true }).superRefine((delivery, ctx) => {
+export const checkoutDeliverySchema = createOrderSchema.shape.delivery.omit({ shippingConfirmed: true, method: true, shippingOriginId: true }).extend({
+  postalCode: z.string().trim().toUpperCase().max(8), postalCodePending: z.boolean().default(false),
+}).superRefine((delivery, ctx) => {
+  if (delivery.postalCodePending) {
+    if (delivery.postalCode) ctx.addIssue({ code: "custom", message: "Completá el código postal o dejalo pendiente para revisión.", path: ["postalCode"] });
+  } else {
+    const postal = postalCodeSchema.safeParse(delivery.postalCode);
+    if (!postal.success) for (const issue of postal.error.issues) ctx.addIssue({ ...issue, path: ["postalCode"] });
+  }
   const parts = delivery.addressParts;
   if (parts) {
     if (!delivery.addressReview) ctx.addIssue({ code: "custom", message: "Confirmá la dirección sugerida o elegí enviarla para revisión.", path: ["addressReview"] });

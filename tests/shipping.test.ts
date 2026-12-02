@@ -21,14 +21,14 @@ test("el cliente solo indica destino y el operador define origen y modalidad al 
   assert.equal("shippingOriginId" in parsed.delivery, false);
   for (const origin of shippingOrigins) {
     const managed = createOrderSchema.parse({
-      requestKey: parsed.requestKey, customer: parsed.customer, delivery: { ...parsed.delivery, method: "NATIONAL", shippingOriginId: origin.id, shippingConfirmed: true },
+      requestKey: parsed.requestKey, customer: parsed.customer, delivery: { ...request.delivery, method: "NATIONAL", shippingOriginId: origin.id, shippingConfirmed: true },
       expectedSubtotalCents: parsed.expectedSubtotalCents, items: parsed.items,
       shippingCents: 0, reservationMinutes: 1440, notes: "Envío pendiente de cotización",
     });
     assert.equal(managed.delivery.shippingOriginId, origin.id);
     assert.equal(shippingOriginName(origin.id), origin.name);
     for (const method of ["LOCAL", "NATIONAL"]) {
-      assert.ok(orderCommandSchema.safeParse({ action: "QUOTE", orderId: "fixture", version: 0, requestKey: randomUUID(), shippingCents: 100, confirmed: true, method, shippingOriginId: origin.id }).success);
+      assert.ok(orderCommandSchema.safeParse({ action: "QUOTE", orderId: "fixture", version: 0, requestKey: randomUUID(), shippingCents: 100, confirmed: true, method, shippingOriginId: origin.id, postalCode: "2000", postalCodeReviewed: true }).success);
     }
     assert.equal(storeOrderSchema.safeParse({ ...request, delivery: { ...request.delivery, shippingOriginId: origin.id } }).success, false);
   }
