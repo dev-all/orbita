@@ -1,19 +1,20 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
-import { Clock, ShoppingBag, LoaderCircle } from "lucide-react";
+import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
+import { Clock, ShoppingBag, LoaderCircle, ChevronDown } from "lucide-react";
 import type { Product } from "@/lib/types";
 import { formatMoney, reviewCart } from "@/lib/commerce";
-import { storeOrderSchema, checkoutCustomerSchema } from "@/lib/store-order-policy";
+import { storeOrderSchema, checkoutCustomerSchema, type StoreOrder } from "@/lib/store-order-policy";
 import { useCart } from "@/lib/cart-store";
 import { cartSignature } from "@/lib/cart-policy";
 import { useCartReview } from "./use-cart-review";
 import { useUnsavedForm } from "./unsaved-changes";
 import { useFormFeedback } from "./form-feedback";
 import { ShippingInformation } from "./shipping-information";
-import { shippingOrigins } from "@/lib/shipping";
+import { shippingOrigins, shippingOriginName } from "@/lib/shipping";
 import { DeliveryAddressFields } from "./delivery-address-fields";
+import { checkoutSteps, checkoutFormValues, checkoutStepIssues, checkoutIssueStep, checkoutFieldName } from "@/lib/checkout-flow";
 const subscribe = () => () => {};
 function newRequest() {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
@@ -30,6 +31,12 @@ export function StoreCheckout({ products, reservationMinutes }: { products: Prod
     }
     return newRequest();
   });
+  const [step, setStep] = useState<0 | 1 | 2>(0);
+  const [furthest, setFurthest] = useState(0);
+  const [summaryOpen, setSummaryOpen] = useState(false);
+  const [confirmation, setConfirmation] = useState<Pick<StoreOrder, "customer" | "delivery"> | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const stepHeading = useRef<HTMLHeadingElement>(null);
   const [busy, setBusy] = useState(false); const [error, setError] = useState("");
   const [recovery, setRecovery] = useState<"checking" | "ready" | "error">("checking");
   const [recoveryVersion, setRecoveryVersion] = useState(0);
@@ -64,16 +71,34 @@ export function StoreCheckout({ products, reservationMinutes }: { products: Prod
     const result = checkoutCustomerSchema.shape[name].safeParse(value);
     feedback.validateField(name, result.success ? [] : result.error.issues);
   }
+  function moveTo(target: 0 | 1 | 2) {
+    if (busy || recovery !== "ready") return;
+    const element = formRef.current;
+    if (!element) return;
+    feedback.clear(); setError("");
+    if (target > step) {
+      const values = checkoutFormValues(new FormData(element));
+      const issues = [...checkoutStepIssues(0, values), ...(target === 2 ? checkoutStepIssues(1, values) : [])];
+      if (issues.length) { setStep(checkoutIssueStep(issues)); feedback.report(element, issues, checkoutFieldName); return; }
+      if (target === 2) {
+        if (invalid || review.checking || review.error) return;
+        const parsed = storeOrderSchema.safeParse({ ...identity, ...values, expectedSubtotalCents: subtotal, items: cart.items.map(({ variantId, quantity }) => ({ variantId, quantity })) });
+        if (!parsed.success) { setStep(checkoutIssueStep(parsed.error.issues)); feedback.report(element, parsed.error.issues, checkoutFieldName); return; }
+        setConfirmation({ customer: parsed.data.customer, delivery: parsed.data.delivery }); setSummaryOpen(true);
+      }
+      setFurthest((previous) => Math.max(previous, target));
+    }
+    setStep(target);
+    requestAnimationFrame(() => { stepHeading.current?.focus({ preventScroll: true }); stepHeading.current?.scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); });
+  }
   async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); if (!ready || busy || recovery !== "ready" || invalid || review.checking || review.error) return;
-    feedback.clear(); setError(""); const element = event.currentTarget; const form = new FormData(element);
-    const parsed = storeOrderSchema.safeParse({ ...identity,
-      customer: { name: form.get("name"), phone: form.get("phone"), email: form.get("email"), dni: form.get("dni") },
-      delivery: { method: form.get("method"), shippingOriginId: form.get("shippingOriginId"), postalCode: form.get("postalCode"), address: form.get("address"), city: form.get("city"), province: form.get("province"),
-        addressReview: form.get("addressReview"), addressParts: { streetName: form.get("streetName"), streetNumber: form.get("streetNumber"), floor: form.get("floor"), apartment: form.get("apartment"), provinceId: form.get("provinceId"), ...(form.get("localityId") ? { localityId: form.get("localityId") } : {}) },
-      },
+    event.preventDefault();
+    if (step < 2) { moveTo(step === 0 ? 1 : 2); return; }
+    if (!ready || busy || recovery !== "ready" || invalid || review.checking || review.error) return;
+    feedback.clear(); setError(""); const element = event.currentTarget;
+    const parsed = storeOrderSchema.safeParse({ ...identity, ...checkoutFormValues(new FormData(element)),
       expectedSubtotalCents: subtotal, items: cart.items.map(({ variantId, quantity }) => ({ variantId, quantity })) });
-    if (!parsed.success) { feedback.report(element, parsed.error.issues, (path) => path[0] === "delivery" && path[1] === "addressParts" ? String(path[2]) : path[0] === "delivery" && path[1] === "addressReview" ? "manualAddressConfirmation" : path[0] === "delivery" && path[1] === "province" ? "provinceId" : path[0] === "delivery" && path[1] === "address" ? "streetName" : path[0] === "customer" || path[0] === "delivery" ? String(path[1]) : String(path[0])); return; }
+    if (!parsed.success) { setStep(checkoutIssueStep(parsed.error.issues)); feedback.report(element, parsed.error.issues, checkoutFieldName); return; }
     setBusy(true);
     try {
       const existing = await fetch("/api/checkout/orders/" + identity.accessToken, { cache: "no-store", signal: AbortSignal.timeout(12000) });
@@ -93,33 +118,54 @@ export function StoreCheckout({ products, reservationMinutes }: { products: Prod
     <div className="callout"><Clock size={22} aria-hidden="true" /><p>La reserva inicial dura {reservationMinutes >= 60 ? `${reservationMinutes / 60} horas` : `${reservationMinutes} minutos`}. El envío queda <strong>pendiente de cotizar</strong>; te contactaremos para confirmar su costo. En este paso no se cobra ni se solicitan datos de tarjeta.</p></div>
     {ready && recovery === "checking" && <p role="status">Comprobando si tenés una solicitud pendiente…</p>}
     {ready && recovery === "error" && <p role="alert">No pudimos comprobar tu solicitud anterior. <button className="text-button" type="button" onClick={() => { setRecovery("checking"); setRecoveryVersion((value) => value + 1); }}>Volver a comprobar</button> · <Link href={"/pedido/" + identity.accessToken}>Consultar su estado</Link></p>}
-    {!ready ? <p role="status">Recuperando tu carrito…</p> : !cart.items.length ? <div className="empty-state"><h2>Tu carrito está esperando</h2><Link className="button" href="/#catalogo">Elegir productos</Link></div> : <div className="checkout-grid">
-      <form className="checkout-form" method="post" noValidate onSubmit={submit} onChangeCapture={guard.markDirty} aria-busy={busy}>
-        <h2>Completá tus datos</h2>{feedback.summary}<fieldset disabled={busy || recovery !== "ready"} className="checkout-fields checkout-fieldset">
+    {!ready ? <p role="status">Recuperando tu carrito…</p> : !cart.items.length ? <div className="empty-state"><h2>Tu compra está esperando</h2><Link className="button" href="/#catalogo">Elegir productos</Link></div> : <div className="checkout-grid">
+      <form ref={formRef} className="checkout-form" method="post" noValidate onSubmit={submit} onChangeCapture={guard.markDirty} aria-busy={busy}>
+        <nav className="checkout-progress" aria-label="Pasos de tu compra"><ol>{checkoutSteps.map((label, index) => <li key={label} className={index === step ? "is-current" : index < step ? "is-complete" : ""}>
+          <button type="button" aria-current={index === step ? "step" : undefined} disabled={busy || recovery !== "ready" || index > furthest} onClick={() => moveTo(index as 0 | 1 | 2)}><span>{index + 1}</span>{label}</button>
+        </li>)}</ol></nav>
+        <p className="checkout-step-count" role="status">Paso {step + 1} de {checkoutSteps.length}</p>
+        <h2 ref={stepHeading} tabIndex={-1} className="checkout-step-heading">{checkoutSteps[step]}</h2>{feedback.summary}
+        {!review.checking && (invalid || review.error) && <div className="form-error-summary" role="alert"><p>{review.error ?? "Hay productos de tu compra que necesitan revisión antes de continuar."}</p><button type="button" className="text-button" onClick={() => { setSummaryOpen(true); cart.setOpen(true); }}>Revisar mi compra</button></div>}
+        <fieldset hidden={step !== 0} disabled={busy || recovery !== "ready"} className="checkout-fields checkout-fieldset">
           <legend>Datos personales</legend>
           <label>Nombre y apellido<input name="name" {...feedback.attributes("name")} autoComplete="name" required maxLength={120} placeholder="Ej.: María José Pérez" onBlur={(event) => validatePersonalField("name", event.target.value)} onChange={(event) => { if (feedback.errors.name) validatePersonalField("name", event.target.value); }} />{feedback.errors.name && <span className="checkout-field-error">{feedback.errors.name}</span>}</label>
           <label>DNI<input name="dni" {...feedback.attributes("dni")} inputMode="numeric" pattern="[0-9]{7,8}" minLength={7} maxLength={8} required placeholder="Ej.: 30123456" onBlur={(event) => validatePersonalField("dni", event.target.value)} onChange={(event) => { if (feedback.errors.dni) validatePersonalField("dni", event.target.value); }} /><small>Sin puntos ni espacios. Lo usamos para gestionar la entrega.</small>{feedback.errors.dni && <span className="checkout-field-error">{feedback.errors.dni}</span>}</label>
           <label>Teléfono con código de país<input name="phone" {...feedback.attributes("phone")} type="tel" autoComplete="tel" required maxLength={25} placeholder="Ej.: +54 9 11 1234 5678" onBlur={(event) => validatePersonalField("phone", event.target.value)} onChange={(event) => { if (feedback.errors.phone) validatePersonalField("phone", event.target.value); }} /><small>Incluí el código de país y de área.</small>{feedback.errors.phone && <span className="checkout-field-error">{feedback.errors.phone}</span>}</label>
           <label>Email<input name="email" {...feedback.attributes("email")} type="email" autoComplete="email" required maxLength={254} placeholder="Ej.: nombre@gmail.com" onBlur={(event) => validatePersonalField("email", event.target.value)} onChange={(event) => { if (feedback.errors.email) validatePersonalField("email", event.target.value); }} />{feedback.errors.email && <span className="checkout-field-error">{feedback.errors.email}</span>}</label>
         </fieldset>
-        <fieldset disabled={busy || recovery !== "ready"} className="checkout-fields checkout-fieldset">
+        <fieldset hidden={step !== 1} disabled={busy || recovery !== "ready"} className="checkout-fields checkout-fieldset">
           <legend>Domicilio de entrega</legend>
           <label>Despachar desde<select name="shippingOriginId" defaultValue="san-miguel" required>{shippingOrigins.map((origin) => <option key={origin.id} value={origin.id}>{origin.name} · {origin.postalLabel}</option>)}</select></label>
           <label>Entrega<select name="method"><option value="NATIONAL">Envío nacional</option><option value="LOCAL">Reparto local</option></select></label>
           <DeliveryAddressFields feedback={feedback} />
         </fieldset>
+        {step === 2 && confirmation && <section className="checkout-confirmation" aria-label="Revisión de la solicitud">
+          <div className="checkout-review-card"><header><h3>Tus datos</h3><button type="button" className="text-button" disabled={busy} onClick={() => moveTo(0)}>Editar datos</button></header>
+            <p>{confirmation.customer.name}</p><p>DNI {confirmation.customer.dni}</p><p>+{confirmation.customer.phone}</p><p>{confirmation.customer.email}</p></div>
+          <div className="checkout-review-card"><header><h3>Entrega</h3><button type="button" className="text-button" disabled={busy} onClick={() => moveTo(1)}>Editar entrega</button></header>
+            <p>{confirmation.delivery.address}</p><p>{confirmation.delivery.city} · {confirmation.delivery.province}</p><p>CP {confirmation.delivery.postalCode}</p>
+            <p>Despacho desde {shippingOriginName(confirmation.delivery.shippingOriginId)} · {confirmation.delivery.method === "LOCAL" ? "Reparto local" : "Envío nacional"}</p>
+            <p>{confirmation.delivery.addressReview === "CUSTOMER_CONFIRMED" ? "Dirección sugerida confirmada por vos." : "Dirección para revisión del equipo."}</p>
+            <strong>Envío a tu cargo · Importe pendiente de cotizar</strong></div>
+          <div className="checkout-review-card checkout-payment-note"><h3>Pago por Mercado Pago</h3><p>Una vez confirmado el costo de envío, coordinamos el pago con vos. Al enviar esta solicitud no se realiza ningún cobro.</p></div>
+        </section>}
         {error && <div className="form-error-summary" role="alert"><p>{error}</p><Link href={`/pedido/${identity.accessToken}`} target="_blank" rel="noopener noreferrer">Comprobar si mi solicitud se creó</Link></div>}
-        <button className="button full" disabled={busy || recovery !== "ready" || invalid || review.checking || !!review.error}>{busy && <LoaderCircle className="admin-save-spinner" size={18} aria-hidden="true" />}{busy ? "Reservando productos…" : "Crear solicitud y reservar productos"}</button>
-        <p className="summary-hint">El envío está a tu cargo. Te informamos su importe antes de coordinar el pago. Conservá el enlace privado que recibirás al confirmar.</p>
-        <ShippingInformation compact />
+        <div className="checkout-step-actions">
+          {step > 0 && <button type="button" className="text-button" disabled={busy || recovery !== "ready"} onClick={() => moveTo(step === 2 ? 1 : 0)}>Atrás</button>}
+          <button className="button full" type="submit" disabled={busy || recovery !== "ready" || (step > 0 && (invalid || review.checking || !!review.error))}>{busy && <LoaderCircle className="admin-save-spinner" size={18} aria-hidden="true" />}{busy ? "Reservando productos…" : step === 0 ? "Continuar con la entrega" : step === 1 ? "Revisar mi solicitud" : "Confirmar solicitud y reservar"}</button>
+        </div>
+        {step === 2 && <p className="summary-hint">El envío está a tu cargo. Conservá el enlace privado que recibirás al confirmar para consultar tu solicitud.</p>}
+        {step === 1 && <ShippingInformation compact />}
       </form>
-      <aside className="order-summary"><h2>Tu selección</h2>{lines.filter(() => !review.checking || review.products.length > 0).map((line) => <div className="summary-line" key={line.item.variantId}><span>{line.product?.name ?? "Artículo no disponible"}<small>{line.variant?.color} · {line.variant?.label} · {line.item.quantity} unidades</small>
+      <aside className="order-summary checkout-purchase-summary">
+        <button type="button" className="checkout-summary-toggle" aria-expanded={summaryOpen} aria-controls="checkout-products-summary" onClick={() => setSummaryOpen((value) => !value)}><span>Mi compra · {cart.items.reduce((sum, item) => sum + item.quantity, 0)} artículos<small>Subtotal {review.checking ? "en revisión" : invalid || review.error ? "a revisar" : formatMoney(subtotal)}</small></span><ChevronDown size={18} aria-hidden="true" /></button>
+        <div id="checkout-products-summary" className={`checkout-summary-content${summaryOpen ? " is-open" : ""}`}><h2>Tu selección</h2>{lines.filter(() => !review.checking || review.products.length > 0).map((line) => <div className="summary-line" key={line.item.variantId}><span>{line.product?.name ?? "Artículo no disponible"}<small>{line.variant?.color} · {line.variant?.label} · {line.item.quantity} unidades</small>
         {(line.issue || line.priceChanged || line.product?.isDemo !== false || line.variant?.sourcing !== "STOCK") && <small className="cart-line-warning">{line.issue ?? (line.product?.isDemo !== false ? "Este artículo necesita revisión del equipo antes de solicitarlo." : line.variant?.sourcing !== "STOCK" ? "Consultá disponibilidad antes de solicitar este artículo." : "Aceptá el precio actualizado desde el carrito.")}</small>}</span>
         <strong>{line.variant ? formatMoney(line.variant.priceCents * line.item.quantity) : "—"}</strong></div>)}
         {review.checking && <p role="status">Comprobando disponibilidad…</p>}{review.error && <p role="alert">{review.error}<button type="button" className="text-button" onClick={review.retry}>Reintentar</button></p>}
         <div className="quote-total"><span>Productos</span><strong>{review.checking ? "Comprobando…" : invalid ? "A revisar" : formatMoney(subtotal)}</strong></div><p>Envío: a cotizar</p>
-        <button type="button" className="text-button" onClick={() => cart.setOpen(true)}>Revisar o ajustar mi carrito</button>
-      </aside>
+        <button type="button" className="text-button" onClick={() => cart.setOpen(true)}>Editar los productos de mi compra</button>
+      </div></aside>
     </div>}
   </main>;
 }

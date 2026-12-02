@@ -39,7 +39,8 @@ export function UnsavedChangesProvider({ children }: { children: React.ReactNode
     };
     const submit = (event: SubmitEvent) => {
       const form = event.target;
-      if (event.defaultPrevented || !(form instanceof HTMLFormElement) || form.method.toLowerCase() !== "get") return;
+      // Named controls such as the delivery "method" can shadow form properties.
+      if (event.defaultPrevented || !(form instanceof HTMLFormElement) || (form.getAttribute("method") ?? "get").toLowerCase() !== "get") return;
       event.preventDefault(); event.stopPropagation();
       const button = event.submitter;
       navigate(() => window.setTimeout(() => {

@@ -68,10 +68,10 @@ export function DeliveryAddressFields({ feedback }: { feedback: ReturnType<typeo
       <label>Calle<input name="streetName" value={values.streetName} {...feedback.attributes("streetName")} autoComplete="address-line1" required maxLength={120} placeholder="Ej.: Belgrano" onChange={(event) => edit("streetName", event.target.value)} /></label>
       <label>Altura<input name="streetNumber" value={values.streetNumber} {...feedback.attributes("streetNumber")} required maxLength={6} placeholder="Ej.: 1398 o S/N" onChange={(event) => edit("streetNumber", event.target.value)} /></label>
     </div>
-    <div className="delivery-address-row">
-      <label>Piso (opcional)<input name="floor" value={values.floor} maxLength={20} onChange={(event) => edit("floor", event.target.value)} /></label>
-      <label>Departamento (opcional)<input name="apartment" value={values.apartment} maxLength={20} onChange={(event) => edit("apartment", event.target.value)} /></label>
-    </div>
+    <details className="checkout-optional-address"><summary>Agregar piso o departamento (opcional)</summary><div className="delivery-address-row">
+      <label>Piso<input name="floor" value={values.floor} maxLength={20} onChange={(event) => edit("floor", event.target.value)} /></label>
+      <label>Departamento<input name="apartment" value={values.apartment} maxLength={20} onChange={(event) => edit("apartment", event.target.value)} /></label>
+    </div></details>
     <label>Código postal<input name="postalCode" value={values.postalCode} {...feedback.attributes("postalCode")} autoComplete="postal-code" required maxLength={8} placeholder="Ej.: 1663 o B1663ABC" onChange={(event) => edit("postalCode", event.target.value.toUpperCase())} /><small>4 números o el CPA completo. Las sugerencias no confirman el código postal.</small></label>
     <button type="button" className="button address-search" disabled={busy || !selected?.censusId || values.streetName.trim().length < 2 || !/^\d{1,6}$/.test(values.streetNumber)} onClick={() => void search("addresses")}>Buscar dirección sugerida</button>
     {!selected && <p className="address-hint">Para consultar sugerencias, elegí primero una localidad encontrada. Si no figura, podés cargarla manualmente.</p>}
