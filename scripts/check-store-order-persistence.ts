@@ -21,14 +21,20 @@ async function main() {
       weightGrams: 100, widthCm: 10, heightCm: 10, depthCm: 10,
       variants: { create: { id: variantId, sku: variantId, color: "Prueba", label: "Fixture", priceCents: 10000, stock: 5 } } } });
     const data = storeOrderSchema.parse({ requestKey: randomUUID(), accessToken: token,
-      customer: { name: "Cliente ficticio web", phone: "+54 11 0000-0000", email: "" },
-      delivery: { method: "NATIONAL", postalCode: "1643", address: "Dirección ficticia 123", city: "Prueba", province: "Prueba" }, expectedSubtotalCents: 20000, items: [{ variantId, quantity: 2 }] });
+      customer: { name: "Cliente ficticio web", phone: "+54 11 0000-0000", email: `${fixture.toLowerCase()}@example.test`, dni: "30123456" },
+      delivery: { method: "NATIONAL", postalCode: "1663", address: "Dirección ficticia 123", city: "Prueba", province: "Buenos Aires",
+        addressParts: { streetName: "Dirección ficticia", streetNumber: "123", floor: "", apartment: "", provinceId: "06" }, addressReview: "MANUAL_REVIEW",
+      }, expectedSubtotalCents: 20000, items: [{ variantId, quantity: 2 }] });
     const id = await createStoreOrder(db, data);
+    assert.equal(((await get(id)).deliveryAddress as { recipientDni?: string }).recipientDni, data.customer.dni);
+    assert.equal(((await get(id)).deliveryAddress as { addressReview?: string }).addressReview, "MANUAL_REVIEW");
+    assert.equal(((await get(id)).deliveryAddress as { addressParts?: { streetNumber: string } }).addressParts?.streetNumber, "123");
     assert.equal(await createStoreOrder(db, data), id); assert.equal((await inventory()).reserved, 2);
     assert.equal((await get(id)).status, "AWAITING_SHIPPING"); assert.equal((await get(id)).shippingQuoted, false);
     await assert.rejects(createStoreOrder(db, { ...data, accessToken: secondToken }), OrderError);
     const receipt = await storeOrderReceipt(db, token); assert.ok(receipt);
-    for (const key of ["customerName", "customerPhone", "customerEmail", "deliveryAddress", "id", "publicTokenHash"]) assert.equal(key in receipt, false);
+    assert.equal(JSON.stringify(receipt).includes(data.customer.dni), false);
+    for (const key of ["customerName", "customerPhone", "customerEmail", "deliveryAddress", "recipientDni", "dni", "id", "publicTokenHash"]) assert.equal(key in receipt, false);
     assert.equal(await storeOrderReceipt(db, secondToken), null);
     await assert.rejects(changeManagedOrder(db, await command(id, "PAY", { reference: `TEST-${randomUUID()}`, amountCents: 20000, verified: true }), fixture), OrderError);
     await changeManagedOrder(db, await command(id, "QUOTE", { shippingCents: 3000, confirmed: true }), fixture);

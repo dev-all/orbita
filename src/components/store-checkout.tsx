@@ -5,7 +5,7 @@ import { useEffect, useState, useSyncExternalStore, type FormEvent } from "react
 import { Clock, ShoppingBag, LoaderCircle } from "lucide-react";
 import type { Product } from "@/lib/types";
 import { formatMoney, reviewCart } from "@/lib/commerce";
-import { storeOrderSchema } from "@/lib/store-order-policy";
+import { storeOrderSchema, checkoutCustomerSchema } from "@/lib/store-order-policy";
 import { useCart } from "@/lib/cart-store";
 import { cartSignature } from "@/lib/cart-policy";
 import { useCartReview } from "./use-cart-review";
@@ -13,6 +13,7 @@ import { useUnsavedForm } from "./unsaved-changes";
 import { useFormFeedback } from "./form-feedback";
 import { ShippingInformation } from "./shipping-information";
 import { shippingOrigins } from "@/lib/shipping";
+import { DeliveryAddressFields } from "./delivery-address-fields";
 const subscribe = () => () => {};
 function newRequest() {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
@@ -59,14 +60,20 @@ export function StoreCheckout({ products, reservationMinutes }: { products: Prod
   const lines = reviewCart(cart.items, review.products);
   const subtotal = lines.reduce((sum, line) => sum + (line.variant?.priceCents ?? 0) * line.item.quantity, 0);
   const invalid = lines.some((line) => line.issue || line.priceChanged || line.product?.isDemo !== false || line.variant?.sourcing !== "STOCK");
+  function validatePersonalField(name: "name" | "phone" | "email" | "dni", value: string) {
+    const result = checkoutCustomerSchema.shape[name].safeParse(value);
+    feedback.validateField(name, result.success ? [] : result.error.issues);
+  }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); if (!ready || busy || recovery !== "ready" || invalid || review.checking || review.error) return;
     feedback.clear(); setError(""); const element = event.currentTarget; const form = new FormData(element);
     const parsed = storeOrderSchema.safeParse({ ...identity,
-      customer: { name: form.get("name"), phone: form.get("phone"), email: form.get("email") },
-      delivery: { method: form.get("method"), shippingOriginId: form.get("shippingOriginId"), postalCode: form.get("postalCode"), address: form.get("address"), city: form.get("city"), province: form.get("province") },
+      customer: { name: form.get("name"), phone: form.get("phone"), email: form.get("email"), dni: form.get("dni") },
+      delivery: { method: form.get("method"), shippingOriginId: form.get("shippingOriginId"), postalCode: form.get("postalCode"), address: form.get("address"), city: form.get("city"), province: form.get("province"),
+        addressReview: form.get("addressReview"), addressParts: { streetName: form.get("streetName"), streetNumber: form.get("streetNumber"), floor: form.get("floor"), apartment: form.get("apartment"), provinceId: form.get("provinceId"), ...(form.get("localityId") ? { localityId: form.get("localityId") } : {}) },
+      },
       expectedSubtotalCents: subtotal, items: cart.items.map(({ variantId, quantity }) => ({ variantId, quantity })) });
-    if (!parsed.success) { feedback.report(element, parsed.error.issues, (path) => path[0] === "customer" || path[0] === "delivery" ? String(path[1]) : String(path[0])); return; }
+    if (!parsed.success) { feedback.report(element, parsed.error.issues, (path) => path[0] === "delivery" && path[1] === "addressParts" ? String(path[2]) : path[0] === "delivery" && path[1] === "addressReview" ? "manualAddressConfirmation" : path[0] === "delivery" && path[1] === "province" ? "provinceId" : path[0] === "delivery" && path[1] === "address" ? "streetName" : path[0] === "customer" || path[0] === "delivery" ? String(path[1]) : String(path[0])); return; }
     setBusy(true);
     try {
       const existing = await fetch("/api/checkout/orders/" + identity.accessToken, { cache: "no-store", signal: AbortSignal.timeout(12000) });
@@ -88,16 +95,18 @@ export function StoreCheckout({ products, reservationMinutes }: { products: Prod
     {ready && recovery === "error" && <p role="alert">No pudimos comprobar tu solicitud anterior. <button className="text-button" type="button" onClick={() => { setRecovery("checking"); setRecoveryVersion((value) => value + 1); }}>Volver a comprobar</button> · <Link href={"/pedido/" + identity.accessToken}>Consultar su estado</Link></p>}
     {!ready ? <p role="status">Recuperando tu carrito…</p> : !cart.items.length ? <div className="empty-state"><h2>Tu carrito está esperando</h2><Link className="button" href="/#catalogo">Elegir productos</Link></div> : <div className="checkout-grid">
       <form className="checkout-form" method="post" noValidate onSubmit={submit} onChangeCapture={guard.markDirty} aria-busy={busy}>
-        <h2>¿Dónde lo recibirás?</h2>{feedback.summary}<fieldset disabled={busy || recovery !== "ready"} className="checkout-fields">
-          <label>Nombre y apellido<input name="name" {...feedback.attributes("name")} autoComplete="name" maxLength={120} /></label>
-          <label>Teléfono con código de país<input name="phone" {...feedback.attributes("phone")} type="tel" autoComplete="tel" maxLength={25} /></label>
-          <label>Email (opcional)<input name="email" {...feedback.attributes("email")} type="email" autoComplete="email" maxLength={254} /></label>
+        <h2>Completá tus datos</h2>{feedback.summary}<fieldset disabled={busy || recovery !== "ready"} className="checkout-fields checkout-fieldset">
+          <legend>Datos personales</legend>
+          <label>Nombre y apellido<input name="name" {...feedback.attributes("name")} autoComplete="name" required maxLength={120} placeholder="Ej.: María José Pérez" onBlur={(event) => validatePersonalField("name", event.target.value)} onChange={(event) => { if (feedback.errors.name) validatePersonalField("name", event.target.value); }} />{feedback.errors.name && <span className="checkout-field-error">{feedback.errors.name}</span>}</label>
+          <label>DNI<input name="dni" {...feedback.attributes("dni")} inputMode="numeric" pattern="[0-9]{7,8}" minLength={7} maxLength={8} required placeholder="Ej.: 30123456" onBlur={(event) => validatePersonalField("dni", event.target.value)} onChange={(event) => { if (feedback.errors.dni) validatePersonalField("dni", event.target.value); }} /><small>Sin puntos ni espacios. Lo usamos para gestionar la entrega.</small>{feedback.errors.dni && <span className="checkout-field-error">{feedback.errors.dni}</span>}</label>
+          <label>Teléfono con código de país<input name="phone" {...feedback.attributes("phone")} type="tel" autoComplete="tel" required maxLength={25} placeholder="Ej.: +54 9 11 1234 5678" onBlur={(event) => validatePersonalField("phone", event.target.value)} onChange={(event) => { if (feedback.errors.phone) validatePersonalField("phone", event.target.value); }} /><small>Incluí el código de país y de área.</small>{feedback.errors.phone && <span className="checkout-field-error">{feedback.errors.phone}</span>}</label>
+          <label>Email<input name="email" {...feedback.attributes("email")} type="email" autoComplete="email" required maxLength={254} placeholder="Ej.: nombre@gmail.com" onBlur={(event) => validatePersonalField("email", event.target.value)} onChange={(event) => { if (feedback.errors.email) validatePersonalField("email", event.target.value); }} />{feedback.errors.email && <span className="checkout-field-error">{feedback.errors.email}</span>}</label>
+        </fieldset>
+        <fieldset disabled={busy || recovery !== "ready"} className="checkout-fields checkout-fieldset">
+          <legend>Domicilio de entrega</legend>
           <label>Despachar desde<select name="shippingOriginId" defaultValue="san-miguel" required>{shippingOrigins.map((origin) => <option key={origin.id} value={origin.id}>{origin.name} · {origin.postalLabel}</option>)}</select></label>
           <label>Entrega<select name="method"><option value="NATIONAL">Envío nacional</option><option value="LOCAL">Reparto local</option></select></label>
-          <label>Dirección y número<input name="address" {...feedback.attributes("address")} autoComplete="street-address" maxLength={250} /></label>
-          <label>Localidad<input name="city" {...feedback.attributes("city")} autoComplete="address-level2" maxLength={100} /></label>
-          <label>Provincia<input name="province" {...feedback.attributes("province")} autoComplete="address-level1" maxLength={100} /></label>
-          <label>Código postal<input name="postalCode" {...feedback.attributes("postalCode")} autoComplete="postal-code" maxLength={8} /></label>
+          <DeliveryAddressFields feedback={feedback} />
         </fieldset>
         {error && <div className="form-error-summary" role="alert"><p>{error}</p><Link href={`/pedido/${identity.accessToken}`} target="_blank" rel="noopener noreferrer">Comprobar si mi solicitud se creó</Link></div>}
         <button className="button full" disabled={busy || recovery !== "ready" || invalid || review.checking || !!review.error}>{busy && <LoaderCircle className="admin-save-spinner" size={18} aria-hidden="true" />}{busy ? "Reservando productos…" : "Crear solicitud y reservar productos"}</button>

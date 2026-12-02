@@ -10,7 +10,7 @@ import { createOrderSchema } from "../src/lib/order-policy";
 
 const request = {
   requestKey: randomUUID(), accessToken: "a".repeat(43),
-  customer: { name: "Cliente de prueba", phone: "+54 11 0000-0000", email: "" },
+  customer: { name: "Cliente de prueba", phone: "+54 11 0000-0000", email: "cliente-checkout@example.test", dni: "30123456" },
   delivery: { method: "NATIONAL", postalCode: "2000", address: "Domicilio de prueba 123", city: "Rosario", province: "Santa Fe" },
   expectedSubtotalCents: 1000, items: [{ variantId: "fixture", quantity: 1 }],
 };

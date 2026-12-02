@@ -225,3 +225,25 @@ Antes de activar cotizaciones:
 
 Manual oficial de MiCorreo: https://www.correoargentino.com.ar/MiCorreo/public/img/pag/apiMiCorreo.pdf
 Información de integración: https://www.correoargentino.com.ar/MiCorreo/public/preguntas-frecuentes
+
+## Datos personales y domicilio — 2 de diciembre de 2026
+
+El checkout separa datos personales de domicilio de entrega. Nombre y apellido admiten letras Unicode, tildes, ñ y espacios; rechazan números y símbolos. Teléfono muestra un ejemplo con país y área, y conserva su validación y normalización. Email pasa a obligatorio y se valida su formato. DNI obligatorio: 7 u 8 dígitos, sin puntos ni espacios. Los campos personales se revisan al perder foco y, si tienen error, al corregirse; el servidor exige las mismas reglas al recibir una solicitud pública. El domicilio mantiene sus validaciones de longitud y código postal/CPA y los campos se marcan requeridos.
+
+El DNI del destinatario se guarda como recipientDni en el JSON privado de entrega del pedido y se consulta en el detalle administrativo autenticado. No se agrega al perfil general, al almacenamiento del navegador, al comprobante público ni a mensajes. Los pedidos existentes sin documento siguen consultables. No requiere migración de base de datos. Se actualiza el texto de privacidad de la ayuda; email obligatorio y DNI aplican a solicitudes nuevas de la tienda, sin imponerlos retroactivamente a pedidos anteriores o al registro manual de WhatsApp.
+
+La validación de formato no comprueba titularidad del DNI, existencia del buzón de email ni existencia física del domicilio. Correo informa integración gratuita y pago por envío, con credenciales específicas. El manual público de MiCorreo documenta cotizaciones, sucursales y gestión de envíos; /users/validate valida un usuario de MiCorreo, no la calle/altura de un comprador. No se implementa una supuesta certificación de domicilio mediante ese endpoint.
+
+Fuentes: https://www.correoargentino.com.ar/MiCorreo/public/faqs y https://www.correoargentino.com.ar/MiCorreo/public/img/pag/apiMiCorreo.pdf
+
+## Sugerencias de domicilio con Georef — 2 de diciembre de 2026
+
+El checkout permite elegir provincia de una lista de 24 jurisdicciones, buscar y seleccionar localidad, y separar calle, altura, piso y departamento. Las búsquedas se realizan con botones explícitos, no por cada tecla. El servidor consulta Georef por una URL fija, valida las entradas, acota resultados por provincia y localidad censal, descarta alturas y jurisdicciones ajenas y limita el tiempo de respuesta. Solo se envía información de ubicación; no se envían nombre del comprador, DNI, teléfono ni email. La UI atribuye el Servicio Georef y conserva carga manual ante errores, falta de coincidencias o direcciones sin número.
+
+No se reemplaza ningún dato automáticamente. El comprador elige una sugerencia con Usar esta dirección o marca que prefiere revisión manual. Cambiar cualquier parte, localidad, provincia o código postal invalida su confirmación anterior. Las respuestas tardías de consultas anteriores se descartan. La confirmación significa aceptación del comprador, no certificación postal ni de entrega. El código postal no se deriva de Georef ni se declara verificado por obtener una coincidencia.
+
+El pedido conserva addressParts y addressReview en el JSON privado de entrega; el servidor verifica formato, coherencia entre provincia/datos estructurados y dirección compuesta, y exige confirmación para las nuevas direcciones estructuradas. No requiere migración y admite los pedidos anteriores. Administración muestra si la dirección sugerida fue confirmada o requiere revisión del equipo. El comprobante público conserva su selección explícita y no expone domicilio ni metadatos de ubicación.
+
+El endpoint POST /api/delivery/georef valida origen y limita cuerpo a 2000 bytes, no registra direcciones en logs de la aplicación y no guarda resultados en caché persistente. El límite de 30 consultas por minuto es por instancia, no una cuota global garantizada en Vercel. Georef publica cuotas compartidas; antes de escalar, implementar presupuesto distribuido o proveedor/instancia dedicados. La degradación manual permite continuar cuando no se puede consultar. No se integra ni se contrata un envío de Correo por este cambio.
+
+Fuentes oficiales: https://www.argentina.gob.ar/node/473623 y https://www.argentina.gob.ar/georef/condiciones-de-uso-y-licencia

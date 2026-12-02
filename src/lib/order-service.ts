@@ -124,7 +124,10 @@ export async function createManagedOrder(db: PrismaClient, input: CreateOrder, a
         channel: source ? "WEB" : "WHATSAPP", currency: "ARS", status: source ? "AWAITING_SHIPPING" : "PENDING", isDemo: data.isDemo,
         shippingQuoted: !source, publicTokenHash: source?.tokenHash,
         customerId: customer.id, customerName: data.customer.name, customerPhone: data.customer.phone,
-        customerEmail: data.customer.email, deliveryAddress: source ? { ...data.delivery, shippingConfirmed: false } : data.delivery,
+        customerEmail: data.customer.email, deliveryAddress: {
+          ...data.delivery, ...(source ? { shippingConfirmed: false } : {}),
+          ...(data.customer.dni ? { recipientDni: data.customer.dni } : {}),
+        },
         subtotalCents, shippingCents: data.shippingCents, totalCents,
         reservationStatus: "ACTIVE", reservationExpiresAt: new Date(now.getTime() + data.reservationMinutes * 60000),
         requestKey: data.requestKey, requestHash, createdBy: actorId, notes: data.notes,

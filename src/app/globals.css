@@ -2757,3 +2757,24 @@ form [aria-invalid="true"] { border-color: #a63830 !important; box-shadow: 0 0 0
   .shipping-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .shipping-information .shipping-information-heading h2 { font-size: 20px; }
 }
+
+.checkout-form .checkout-fieldset { border: 0; border-top: 1px solid var(--line); margin: 24px 0 0; padding: 18px 0 0; }
+.checkout-fieldset legend { padding: 0 12px 0 0; font-size: 15px; font-weight: 600; color: var(--ink); }
+.checkout-fieldset label > small { font-size: 11px; line-height: 1.6; color: var(--muted); font-weight: 400; }
+.checkout-field-error { color: #a13333; font-size: 12px; font-weight: 400; line-height: 1.5; }
+.checkout-fieldset input[aria-invalid="true"] { border-color: #a13333; }
+
+.delivery-address-fields { display: grid; gap: 16px; min-width: 0; }
+.delivery-address-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 14px; }
+.delivery-address-fields .address-search { justify-self: start; min-height: 40px; margin: 0; }
+.delivery-address-fields .address-hint { font-size: 12px; line-height: 1.6; color: var(--muted); margin: 0; }
+.address-status { font-size: 13px; line-height: 1.6; color: var(--teal); }
+.address-status:empty { display: none; }
+.address-suggestions { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.address-suggestions li { display: grid; gap: 8px; border: 1px solid var(--line); border-radius: 8px; padding: 14px; font-size: 13px; line-height: 1.6; background: #f7f9f6; }
+.address-suggestions button { justify-self: start; }
+.address-confirmed { font-size: 13px; color: var(--teal); font-weight: 500; }
+.delivery-address-fields .address-manual { display: flex; align-items: flex-start; gap: 10px; font-size: 12px; line-height: 1.6; font-weight: 400; }
+.address-manual input { width: 18px; height: 18px; flex-shrink: 0; margin-top: 2px; }
+.address-attribution { font-size: 10px; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 420px) { .delivery-address-row { grid-template-columns: minmax(0, 1fr); } }

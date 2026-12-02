@@ -268,3 +268,23 @@ ShippingInformation comparte la información en /ayuda, fichas y checkout, con d
 Pruebas: 11 casos de envíos, solicitudes y estados de pedidos aprobados; abarcan ambos orígenes, paso del dato entre schemas, rechazo de un origen ajeno y de importes inyectados, compatibilidad anterior y contenido de la información. TypeScript y ESLint aprobaron; git diff --check sin errores. /ayuda respondió 200 con ambos puntos y política de pago. /checkout respondió 200; su formulario requiere hidratación y selección de productos, por lo que esa consulta HTTP no verifica su interacción. No se generaron pedidos reales, cobros, rótulos ni solicitudes a la API de Correo.
 
 El titular aclaró finalmente que no dispone aún de acceso a la API. La integración automática permanece pendiente; no se usan como credenciales de integración las del portal ni se inventan tarifas. Las direcciones son los puntos indicados por el titular; no se acredita todavía su identificación o admisión operativa en la API. B1663 y C1104 se usan como referencias visibles, no como CPA completo de ocho caracteres.
+
+## Validaciones del checkout — 2 de diciembre de 2026
+
+Se separaron datos personales y domicilio de entrega. Nombre y apellido: solo letras con tildes/ñ y espacios. Email obligatorio con formato válido; teléfono con ejemplo de país/área y validación existente; DNI obligatorio de 7 u 8 dígitos sin puntos. Hay avisos en los campos personales al perder foco y al corregir errores. El servidor valida los mismos datos. Se marca requerido el domicilio y se conserva el control de CP/CPA.
+
+El DNI se guarda únicamente como recipientDni del JSON privado de entrega de cada pedido y se muestra en administración autenticada. No aparece en el comprobante público ni se almacena por la aplicación en localStorage/sessionStorage. No requiere migración. El alta manual sigue admitiendo documentos no informados y los pedidos históricos no se alteran.
+
+npm test aprobó 57 casos. TypeScript aprobó. npm run test:store:db verificó persistencia del documento, exclusión del comprobante público, idempotencia, reservas y estados; los registros temporales propios se retiraron. No se procesaron pagos reales ni se modificaron artículos/pedidos del negocio. La validación de formato no prueba identidad del DNI, existencia del buzón ni validez postal del domicilio. Integración con Correo pendiente de credenciales; su documentación no acredita un servicio general de certificación de calle y altura.
+
+Cierre: ESLint aprobó los archivos modificados del formulario, validaciones, persistencia y pruebas. Cambios preparados localmente sobre main; aún no publicados.
+
+## Georef y domicilio estructurado — 2 de diciembre de 2026
+
+Prueba real de Georef: buscar por nombre San Miguel podía incluir resultados de San Miguel del Monte. Se acotó por provincia e ID de localidad censal; respuestas con provincia, localidad o altura diferentes se descartan. La interfaz requiere selección explícita de sugerencia o aceptación de revisión manual. Consultas canceladas o respuestas antiguas no reemplazan una dirección posterior. La aplicación no envía datos de identificación/contacto a Georef ni guarda sus búsquedas en caché persistente. Se añade atribución al servicio y explicación en ayuda.
+
+npm test: 60 casos aprobados. TypeScript y ESLint aprobaron los archivos nuevos y modificados. Endpoint local comprobado con datos públicos de ejemplo: búsqueda de localidad 200 con cinco opciones; dirección acotada a San Miguel 200 con una opción; provincia inválida 400; origen externo 403. La primera llamada HTTP venció durante la compilación inicial de desarrollo; al finalizar la compilación se repitió y respondió normalmente. No se confunde este retraso de compilación con un fallo del servicio externo.
+
+No se certifica la existencia de una vivienda ni la cobertura postal. Las cuotas de Georef son compartidas y la protección de 30 solicitudes/minuto del endpoint es por instancia, no un límite global distribuido. Se mantiene la carga manual como degradación controlada. No se aplican migraciones ni se crean envíos, rótulos o cobros.
+
+Cierre: la prueba de persistencia de tienda aprobó también addressParts y MANUAL_REVIEW en la entrega privada, junto con privacidad del comprobante y el circuito de reserva. Registros temporales propios retirados. TypeScript y ESLint finales aprobados. Cambios locales en main, pendientes de publicación.

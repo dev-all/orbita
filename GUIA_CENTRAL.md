@@ -336,3 +336,17 @@ El titular confirmó que el envío siempre está a cargo del comprador y que est
 El componente compartido ShippingInformation informa ambos puntos en ayuda, ficha de producto y revisión de compra. El formulario permite elegir shippingOriginId y el servidor valida que sea san-miguel o caba-retiro. Se conserva en el JSON de entrega del pedido y se muestra en la administración. Las solicitudes anteriores sin origen se mantienen compatibles y el panel indica A confirmar. No se requiere migración. Los puntos de despacho no se presentan como locales o puntos de retiro de Órbita.
 
 La cotización continúa a cargo del equipo antes del pago; no se anuncia una tarifa ni un plazo de transporte inventados. Próximo trabajo: gestionar credenciales específicas de integración, verificar los identificadores operativos de ambos puntos, completar embalajes y conectar la cotización según origen elegido, destino y bultos. Mantener el costo a cargo del comprador.
+
+## Validación operativa — 2 de diciembre de 2026
+
+El titular acepta el catálogo comercial para la primera etapa y confirma el inicio de sesión con Google funcionando. Estos puntos dejan de estar pendientes de confirmación para esa etapa.
+
+Al intentar probar el mantel Horizon Negro, /checkout muestra la pausa de solicitudes. La revisión pública confirmó que el endpoint responde 503 en el control previo de CATALOG_SOURCE/PUBLIC_CHECKOUT_ENABLED, antes de procesar datos o reservar. El catálogo real está publicado; revisar PUBLIC_CHECKOUT_ENABLED=true en Production de Vercel y CHECKOUT_TRUST_PROXY=true, luego redeploy. La ficha del mantel muestra la variante 200 × 140 cm en stock con cinco disponibles al momento de la consulta; no se atribuye esta pausa a falta de stock. No se crearon pedidos ni reservas en la comprobación. El recorrido completo permanece pendiente hasta habilitar y probar esa configuración.
+
+## Formulario de solicitud — 2 de diciembre de 2026
+
+Datos personales y domicilio separados, DNI y email obligatorios para nuevas solicitudes de tienda, validación de nombres con letras y espacios, ejemplo de teléfono y errores accesibles por campo. El DNI se conserva en la entrega privada y no en el comprobante público. Las validaciones también se aplican en el servidor. No se implementó una supuesta validación postal por API: se confirmó que la integración de Correo se anuncia gratuita, pero requiere credenciales y no equivale a certificar un domicilio. Ver evidencia y límites en docs/VALIDACIONES.md.
+
+## Domicilio estructurado y sugerencias — 2 de diciembre de 2026
+
+Se implementó provincia/localidad seleccionable con calle, altura, piso y departamento separados. Georef ofrece sugerencias por acciones explícitas del comprador. La búsqueda utiliza el identificador de localidad censal para evitar confundir, por ejemplo, San Miguel con San Miguel del Monte. Solo se aplican los datos al confirmar una sugerencia; se conserva la alternativa manual con revisión del equipo si el servicio falla, no hay coincidencias o se usa S/N. Modificar los datos invalida la confirmación. El pedido conserva las partes y el tipo de confirmación en su entrega privada, visibles para el operador. El código postal continúa siendo informado por el comprador; no se declara certificado por Georef. Sin integración de Correo ni tarifas automáticas por este cambio.

@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { shippingOriginIds } from "./shipping";
+import { checkoutDniSchema } from "./checkout-customer";
+import { addressPartsSchema, addressReviewSchema } from "./delivery-address";
 
 export const orderStatuses = ["AWAITING_SHIPPING", "PENDING", "PAID", "PREPARING", "SHIPPED", "DELIVERED", "CANCELLED", "REVIEW", "EXPIRED"] as const;
 export type OrderState = typeof orderStatuses[number];
@@ -16,9 +18,11 @@ export const createOrderSchema = z.object({
   requestKey: z.uuid(),
   isDemo: z.boolean().default(false),
   customer: z.object({ name: z.string().trim().min(3).max(120), phone,
+    dni: checkoutDniSchema.optional(),
     email: z.union([z.email().max(254), z.literal("")]).nullable().transform((value) => value?.toLowerCase() || null) }).strict(),
   delivery: z.object({ method: z.enum(["LOCAL", "NATIONAL"]),
     shippingOriginId: z.enum(shippingOriginIds).optional(),
+    addressParts: addressPartsSchema.optional(), addressReview: addressReviewSchema.optional(),
     postalCode: z.string().trim().toUpperCase().regex(/^(?:\d{4}|[A-Z]\d{4}[A-Z]{3})$/, "Revisá el código postal."),
     address: z.string().trim().min(5).max(250), city: z.string().trim().min(2).max(100),
     province: z.string().trim().min(2).max(100), shippingConfirmed: z.literal(true, { error: "Confirmá el costo de entrega acordado con el cliente." }),

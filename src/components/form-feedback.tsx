@@ -20,7 +20,15 @@ export function useFormFeedback() {
       if (first instanceof HTMLElement) { first.focus(); first.scrollIntoView({ block: "center", behavior: "smooth" }); }
     });
   }
-  return { errors, report, clear: () => setErrors({}), attributes: (name: string) => ({
+  function validateField(name: string, issues: ZodIssue[]) {
+    setErrors((previous) => {
+      const next = { ...previous };
+      if (issues.length) next[name] = issues[0].message;
+      else delete next[name];
+      return next;
+    });
+  }
+  return { errors, report, validateField, clear: () => setErrors({}), attributes: (name: string) => ({
     "aria-invalid": errors[name] ? true : undefined,
     "aria-describedby": errors[name] ? `${id}-${name}` : undefined,
   }), summary: <>{!!Object.keys(errors).length && <div className="form-error-summary" role="alert"><strong>Revisá los campos señalados antes de continuar.</strong>
