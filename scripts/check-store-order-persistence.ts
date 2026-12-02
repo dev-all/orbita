@@ -8,6 +8,7 @@ import { accessHash, createStoreOrder, limitCheckout, storeOrderReceipt } from "
 import { changeManagedOrder, expireReservations, OrderError } from "../src/lib/order-service";
 import { orderCommandSchema } from "../src/lib/order-policy";
 config({ path: ".env.local", quiet: true }); config({ quiet: true });
+let stage = "inicio";
 async function main() {
   if (process.env.APP_ENV !== "development") throw new Error("Development required");
   const db = getDb(); const fixture = `WEB-CHECK-${randomUUID()}`; const variantId = `${fixture}-A`;
@@ -17,14 +18,16 @@ async function main() {
   const inventory = () => db.variant.findUniqueOrThrow({ where: { id: variantId } });
   const command = async (id: string, action: string, extra = {}) => orderCommandSchema.parse({ orderId: id, version: (await get(id)).version, requestKey: randomUUID(), action, ...extra });
   try {
+    stage = "producto temporal";
     await db.product.create({ data: { id: fixture, slug: fixture.toLowerCase(), name: "Fixture temporal web", description: "Ficticio, se elimina al terminar.", category: "mesa", artwork: "bowl", tone: "#fff", active: true, isDemo: false,
       weightGrams: 100, widthCm: 10, heightCm: 10, depthCm: 10,
       variants: { create: { id: variantId, sku: variantId, color: "Prueba", label: "Fixture", priceCents: 10000, stock: 5 } } } });
     const data = storeOrderSchema.parse({ requestKey: randomUUID(), accessToken: token,
       customer: { name: "Cliente ficticio web", phone: "+54 11 0000-0000", email: `${fixture.toLowerCase()}@example.test`, dni: "30123456" },
       delivery: { postalCode: "", postalCodePending: true, address: "Dirección ficticia 123", city: "Prueba", province: "Buenos Aires",
-        addressParts: { streetName: "Dirección ficticia", streetNumber: "123", floor: "", apartment: "", provinceId: "06" }, addressReview: "MANUAL_REVIEW",
+        addressParts: { streetName: "Dirección ficticia", streetNumber: "123", floor: "", apartment: "", provinceId: "06" },
       }, expectedSubtotalCents: 20000, items: [{ variantId, quantity: 2 }] });
+    stage = "crear solicitud web";
     const id = await createStoreOrder(db, data);
     const initialDelivery = (await get(id)).deliveryAddress as Record<string, unknown>;
     assert.equal("method" in initialDelivery, false);
@@ -33,7 +36,7 @@ async function main() {
     assert.equal(initialDelivery.postalCodePending, true);
     assert.equal(initialDelivery.postalCodeReviewed, false);
     assert.equal(((await get(id)).deliveryAddress as { recipientDni?: string }).recipientDni, data.customer.dni);
-    assert.equal(((await get(id)).deliveryAddress as { addressReview?: string }).addressReview, "MANUAL_REVIEW");
+    assert.equal(((await get(id)).deliveryAddress as { addressReview?: string }).addressReview, "CUSTOMER_ENTERED");
     assert.equal(((await get(id)).deliveryAddress as { addressParts?: { streetNumber: string } }).addressParts?.streetNumber, "123");
     assert.equal(await createStoreOrder(db, data), id); assert.equal((await inventory()).reserved, 2);
     assert.equal((await get(id)).status, "AWAITING_SHIPPING"); assert.equal((await get(id)).shippingQuoted, false);
@@ -47,19 +50,22 @@ async function main() {
     await assert.rejects(command(id, "QUOTE", { ...quote, postalCode: "" }));
     await assert.rejects(command(id, "QUOTE", { ...quote, postalCodeReviewed: false }));
     assert.equal((await get(id)).status, "AWAITING_SHIPPING");
+    stage = "confirmar envío";
     await changeManagedOrder(db, await command(id, "QUOTE", quote), fixture);
     const quotedDelivery = (await get(id)).deliveryAddress as Record<string, unknown>;
     assert.equal(quotedDelivery.method, "LOCAL");
     assert.equal(quotedDelivery.shippingOriginId, "caba-retiro");
     assert.equal(quotedDelivery.recipientDni, data.customer.dni);
-    assert.equal(quotedDelivery.addressReview, "MANUAL_REVIEW");
+    assert.equal(quotedDelivery.addressReview, "CUSTOMER_ENTERED");
     assert.equal(quotedDelivery.postalCode, "B1663ABC");
     assert.equal(quotedDelivery.postalCodePending, false);
     assert.equal(quotedDelivery.postalCodeReviewed, true);
     assert.equal((await get(id)).status, "PENDING"); assert.equal((await get(id)).totalCents, 23000);
     assert.equal((await storeOrderReceipt(db, token))?.shippingQuoted, true);
+    stage = "registrar pago de prueba";
     await changeManagedOrder(db, await command(id, "PAY", { reference: `TEST-${randomUUID()}`, amountCents: 23000, verified: true }), fixture);
     assert.equal((await inventory()).stock, 3); assert.equal((await inventory()).reserved, 0);
+    stage = "vencer y retomar reserva";
     const expired = await createStoreOrder(db, { ...data, requestKey: randomUUID(), accessToken: secondToken });
     await db.order.update({ where: { id: expired }, data: { reservationExpiresAt: new Date(Date.now() - 60000) } });
     await assert.rejects(changeManagedOrder(db, await command(expired, "QUOTE", { ...quote, method: "NATIONAL", shippingOriginId: "san-miguel" }), fixture), OrderError);
@@ -79,6 +85,7 @@ async function main() {
     assert.equal(await db.orderEvent.count({ where: { orderId: expired, action: "REOPEN" } }), 1);
     await changeManagedOrder(db, await command(expired, "CANCEL", { note: "Cierre de fixture retomado" }), fixture);
     assert.equal((await inventory()).reserved, 0);
+    stage = "límite de solicitudes";
     const now = new Date(); for (let i = 0; i < 5; i++) await limitCheckout(db, fixture, now);
     await assert.rejects(limitCheckout(db, fixture, now), OrderError);
     await limitCheckout(db, fixture, new Date(now.getTime() + 16 * 60000));
@@ -101,4 +108,4 @@ async function main() {
     await db.$disconnect();
   }
 }
-main().catch((error) => { console.error("Verificación web fallida:", error instanceof Error ? error.name : "Error"); process.exitCode = 1; });
+main().catch((error) => { console.error("Verificación web fallida:", { stage, type: error instanceof Error ? error.name : "Error", code: error && typeof error === "object" && "code" in error && typeof error.code === "string" ? error.code : undefined }); process.exitCode = 1; });

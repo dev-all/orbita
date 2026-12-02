@@ -11,7 +11,7 @@ test("el comprador puede dejar el código postal pendiente sin omitir su domicil
   assert.equal(checkoutDeliverySchema.safeParse({ ...delivery, postalCodePending: false }).success, false);
   assert.equal(checkoutDeliverySchema.safeParse({ ...delivery, address: "" }).success, false);
   assert.equal(checkoutDeliverySchema.safeParse({ ...delivery, city: "" }).success, false);
-  assert.equal(checkoutDeliverySchema.safeParse({ ...delivery, addressReview: "" }).success, false);
+  assert.equal(checkoutDeliverySchema.parse({ ...delivery, addressReview: "" }).addressReview, "CUSTOMER_ENTERED");
   assert.equal(checkoutDeliverySchema.safeParse({ ...delivery, postalCode: "1663" }).success, false);
   assert.equal(checkoutDeliverySchema.safeParse({ ...delivery, postalCodeReviewed: true }).success, false);
 });

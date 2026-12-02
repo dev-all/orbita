@@ -33,17 +33,18 @@ test("la consulta de localidades filtra la provincia y no admite datos personale
   await assert.rejects(queryGeoref(input, async () => new Response("", { status: 503 })));
 });
 
-test("la dirección estructurada requiere confirmación y admite revisión manual sin Georef", () => {
+test("la dirección escrita no exige usar Georef ni pedir revisión manual", () => {
   const parts = addressPartsSchema.parse({ streetName: "Belgrano", streetNumber: "1398", floor: "2", apartment: "B", provinceId: "06", localityId: "06760010" });
   const data = {
     requestKey: randomUUID(), accessToken: "a".repeat(43), customer: { name: "María Pérez", dni: "30123456", phone: "+54 9 11 1234 5678", email: "test@example.com" },
     delivery: { province: "Buenos Aires", city: "San Miguel", postalCode: "1663", address: formatDeliveryAddress(parts), addressParts: parts },
     expectedSubtotalCents: 100, items: [{ variantId: "fixture", quantity: 1 }],
   };
-  assert.equal(storeOrderSchema.safeParse(data).success, false);
-  for (const addressReview of ["MANUAL_REVIEW", "CUSTOMER_CONFIRMED"]) {
+  assert.equal(storeOrderSchema.parse(data).delivery.addressReview, "CUSTOMER_ENTERED");
+  for (const addressReview of ["", null, "CUSTOMER_ENTERED", "MANUAL_REVIEW", "CUSTOMER_CONFIRMED"]) {
     assert.ok(storeOrderSchema.safeParse({ ...data, delivery: { ...data.delivery, addressReview } }).success);
   }
+  assert.equal(storeOrderSchema.safeParse({ ...data, delivery: { ...data.delivery, addressReview: "VERIFIED_BY_CARRIER" } }).success, false);
   const confirmed = { ...data.delivery, addressReview: "MANUAL_REVIEW" };
   assert.equal(storeOrderSchema.safeParse({ ...data, delivery: { ...confirmed, province: "Córdoba" } }).success, false);
   assert.equal(storeOrderSchema.safeParse({ ...data, delivery: { ...confirmed, address: "Otra calle 123" } }).success, false);

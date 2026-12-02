@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
-import { Clock, ShoppingBag, LoaderCircle, ChevronDown } from "lucide-react";
+import { Clock, LoaderCircle, ChevronDown } from "lucide-react";
 import type { Product } from "@/lib/types";
 import { formatMoney, reviewCart } from "@/lib/commerce";
 import { storeOrderSchema, checkoutCustomerSchema, type StoreOrder } from "@/lib/store-order-policy";
@@ -35,7 +35,7 @@ export function StoreCheckout({ products, reservationMinutes }: { products: Prod
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [confirmation, setConfirmation] = useState<Pick<StoreOrder, "customer" | "delivery"> | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
-  const stepHeading = useRef<HTMLHeadingElement>(null);
+  const progressRef = useRef<HTMLElement>(null);
   const [busy, setBusy] = useState(false); const [error, setError] = useState("");
   const [recovery, setRecovery] = useState<"checking" | "ready" | "error">("checking");
   const [recoveryVersion, setRecoveryVersion] = useState(0);
@@ -88,7 +88,7 @@ export function StoreCheckout({ products, reservationMinutes }: { products: Prod
       setFurthest((previous) => Math.max(previous, target));
     }
     setStep(target);
-    requestAnimationFrame(() => { stepHeading.current?.focus({ preventScroll: true }); stepHeading.current?.scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); });
+    requestAnimationFrame(() => { progressRef.current?.focus({ preventScroll: true }); progressRef.current?.scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); });
   }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -113,17 +113,16 @@ export function StoreCheckout({ products, reservationMinutes }: { products: Prod
     } catch { setError("Se interrumpió la respuesta. Estamos comprobando si tu solicitud se guardó para evitar duplicados."); setRecovery("checking"); setRecoveryVersion((value) => value + 1); }
     finally { setBusy(false); }
   }
-  return <main id="contenido" className="container checkout-page"><div className="section-title"><div><span className="eyebrow">TU PRÓXIMO ENCUENTRO</span><h1>Confirmá tu solicitud</h1><p>Reservamos tus productos y coordinamos la entrega con vos.</p></div><ShoppingBag size={30} aria-hidden="true" /></div>
-    <div className="callout"><Clock size={22} aria-hidden="true" /><p>La reserva inicial dura {reservationMinutes >= 60 ? `${reservationMinutes / 60} horas` : `${reservationMinutes} minutos`}. El envío queda <strong>pendiente de cotizar</strong>; te contactaremos para confirmar su costo. En este paso no se cobra ni se solicitan datos de tarjeta.</p></div>
+  return <main id="contenido" className="container checkout-page"><div className="checkout-heading"><h1>Confirmá tu solicitud</h1><p>Completá tus datos y contanos dónde querés recibir tu compra.</p></div>
     {ready && recovery === "checking" && <p role="status">Comprobando si tenés una solicitud pendiente…</p>}
     {ready && recovery === "error" && <p role="alert">No pudimos comprobar tu solicitud anterior. <button className="text-button" type="button" onClick={() => { setRecovery("checking"); setRecoveryVersion((value) => value + 1); }}>Volver a comprobar</button> · <Link href={"/pedido/" + identity.accessToken}>Consultar su estado</Link></p>}
     {!ready ? <p role="status">Recuperando tu carrito…</p> : !cart.items.length ? <div className="empty-state"><h2>Tu compra está esperando</h2><Link className="button" href="/#catalogo">Elegir productos</Link></div> : <div className="checkout-grid">
       <form ref={formRef} className="checkout-form" method="post" noValidate onSubmit={submit} onChangeCapture={guard.markDirty} aria-busy={busy}>
-        <nav className="checkout-progress" aria-label="Pasos de tu compra"><ol>{checkoutSteps.map((label, index) => <li key={label} className={index === step ? "is-current" : index < step ? "is-complete" : ""}>
+        <nav ref={progressRef} tabIndex={-1} className="checkout-progress" aria-label="Pasos de tu compra"><ol>{checkoutSteps.map((label, index) => <li key={label} className={index === step ? "is-current" : index < step ? "is-complete" : ""}>
           <button type="button" aria-current={index === step ? "step" : undefined} disabled={busy || recovery !== "ready" || index > furthest} onClick={() => moveTo(index as 0 | 1 | 2)}><span>{index + 1}</span>{label}</button>
         </li>)}</ol></nav>
         <p className="checkout-step-count" role="status">Paso {step + 1} de {checkoutSteps.length}</p>
-        <h2 ref={stepHeading} tabIndex={-1} className="checkout-step-heading">{checkoutSteps[step]}</h2>{feedback.summary}
+        {feedback.summary}
         {!review.checking && (invalid || review.error) && <div className="form-error-summary" role="alert"><p>{review.error ?? "Hay productos de tu compra que necesitan revisión antes de continuar."}</p><button type="button" className="text-button" onClick={() => { setSummaryOpen(true); cart.setOpen(true); }}>Revisar mi compra</button></div>}
         <fieldset hidden={step !== 0} disabled={busy || recovery !== "ready"} className="checkout-fields checkout-fieldset">
           <legend>Datos personales</legend>
@@ -143,7 +142,7 @@ export function StoreCheckout({ products, reservationMinutes }: { products: Prod
           <div className="checkout-review-card"><header><h3>Entrega</h3><button type="button" className="text-button" disabled={busy} onClick={() => moveTo(1)}>Editar entrega</button></header>
             <p>{confirmation.delivery.address}</p><p>{confirmation.delivery.city} · {confirmation.delivery.province}</p><p>{confirmation.delivery.postalCodePending ? "Código postal pendiente de revisión por nuestro equipo." : `CP ${confirmation.delivery.postalCode}`}</p>
             <p>Modalidad y punto de despacho pendientes de confirmar por nuestro equipo.</p>
-            <p>{confirmation.delivery.addressReview === "CUSTOMER_CONFIRMED" ? "Dirección sugerida confirmada por vos." : "Dirección para revisión del equipo."}</p>
+            <p>{confirmation.delivery.addressReview === "CUSTOMER_CONFIRMED" ? "Dirección sugerida seleccionada por vos." : confirmation.delivery.addressReview === "CUSTOMER_ENTERED" ? "Dirección ingresada por vos." : "Dirección para revisión del equipo."}</p>
             <strong>Envío a tu cargo · Importe pendiente de cotizar</strong></div>
           <div className="checkout-review-card checkout-payment-note"><h3>Pago por Mercado Pago</h3><p>Una vez confirmado el costo de envío, coordinamos el pago con vos. Al enviar esta solicitud no se realiza ningún cobro.</p></div>
         </section>}
@@ -154,6 +153,7 @@ export function StoreCheckout({ products, reservationMinutes }: { products: Prod
         </div>
         {step === 2 && <p className="summary-hint">El envío está a tu cargo. Conservá el enlace privado que recibirás al confirmar para consultar tu solicitud.</p>}
         {step === 1 && <ShippingInformation compact />}
+        {step === 2 && <p className="checkout-reservation-note"><Clock size={16} aria-hidden="true" /><span>Al confirmar, tus productos quedan reservados por {reservationMinutes >= 60 ? `${reservationMinutes / 60} horas` : `${reservationMinutes} minutos`} mientras coordinamos la entrega.</span></p>}
       </form>
       <aside className="order-summary checkout-purchase-summary">
         <button type="button" className="checkout-summary-toggle" aria-expanded={summaryOpen} aria-controls="checkout-products-summary" onClick={() => setSummaryOpen((value) => !value)}><span>Mi compra · {cart.items.reduce((sum, item) => sum + item.quantity, 0)} artículos<small>Subtotal {review.checking ? "en revisión" : invalid || review.error ? "a revisar" : formatMoney(subtotal)}</small></span><ChevronDown size={18} aria-hidden="true" /></button>

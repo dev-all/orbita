@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { createOrderSchema } from "./order-policy";
 import { checkoutNameSchema, checkoutDniSchema, checkoutEmailSchema } from "./checkout-customer";
-import { argentinaProvinces, formatDeliveryAddress } from "./delivery-address";
+import { argentinaProvinces, formatDeliveryAddress, addressReviewSchema } from "./delivery-address";
 import { postalCodeSchema } from "./postal-code";
 export const checkoutCustomerSchema = createOrderSchema.shape.customer.extend({
   name: checkoutNameSchema, dni: checkoutDniSchema, email: checkoutEmailSchema,
@@ -9,6 +9,7 @@ export const checkoutCustomerSchema = createOrderSchema.shape.customer.extend({
 export const accessTokenSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 export const checkoutDeliverySchema = createOrderSchema.shape.delivery.omit({ shippingConfirmed: true, method: true, shippingOriginId: true }).extend({
   postalCode: z.string().trim().toUpperCase().max(8), postalCodePending: z.boolean().default(false),
+  addressReview: z.preprocess((value) => value === "" || value == null ? undefined : value, addressReviewSchema.default("CUSTOMER_ENTERED")),
 }).superRefine((delivery, ctx) => {
   if (delivery.postalCodePending) {
     if (delivery.postalCode) ctx.addIssue({ code: "custom", message: "Completá el código postal o dejalo pendiente para revisión.", path: ["postalCode"] });
@@ -18,7 +19,6 @@ export const checkoutDeliverySchema = createOrderSchema.shape.delivery.omit({ sh
   }
   const parts = delivery.addressParts;
   if (parts) {
-    if (!delivery.addressReview) ctx.addIssue({ code: "custom", message: "Confirmá la dirección sugerida o elegí enviarla para revisión.", path: ["addressReview"] });
     if (delivery.address !== formatDeliveryAddress(parts)) ctx.addIssue({ code: "custom", message: "Revisá la calle y la altura de entrega.", path: ["address"] });
     if (argentinaProvinces.find(([id]) => id === parts.provinceId)?.[1] !== delivery.province || (parts.localityId && !parts.localityId.startsWith(parts.provinceId)))
       ctx.addIssue({ code: "custom", message: "La provincia y la localidad no coinciden. Revisá tu selección.", path: ["addressParts", "provinceId"] });

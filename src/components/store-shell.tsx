@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import {
   Search,
@@ -20,6 +20,7 @@ import { useCartReview } from "./use-cart-review";
 import { ProductPhoto } from "./product-photo";
 
 export function StoreHeader() {
+  const isCheckout = usePathname() === "/checkout";
   const query = useSearchParams().get("q") ?? "";
   const items = useCart((s) => s.items);
   const setOpen = useCart((s) => s.setOpen);
@@ -78,7 +79,7 @@ export function StoreHeader() {
             <b>{count}</b>
           </button>
         </div>
-        <nav className="container nav-row" aria-label="Navegación principal">
+        {!isCheckout && <nav className="container nav-row" aria-label="Navegación principal">
           <Link href="/#catalogo">Todos los productos</Link>
           <Link href="/?category=vajilla#catalogo">Vajilla y vasos</Link>
           <Link href="/?category=cocina#catalogo">Cocina</Link>
@@ -87,7 +88,7 @@ export function StoreHeader() {
           <Link className="season-link" href="/#navidad">
             Especial Navidad <span>2026</span>
           </Link>
-        </nav>
+        </nav>}
       </header>
       {!headerVisible && !open && <button
         type="button"

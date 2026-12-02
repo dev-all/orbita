@@ -19,7 +19,7 @@ export const addressPartsSchema = z.object({
   localityId: z.string().regex(/^\d{8,10}$/).optional(),
 }).strict();
 export type AddressParts = z.infer<typeof addressPartsSchema>;
-export const addressReviewSchema = z.enum(["CUSTOMER_CONFIRMED", "MANUAL_REVIEW"], { error: "Confirmá la dirección sugerida o elegí enviarla para revisión." });
+export const addressReviewSchema = z.enum(["CUSTOMER_ENTERED", "CUSTOMER_CONFIRMED", "MANUAL_REVIEW"], { error: "Revisá los datos del domicilio de entrega." });
 export function formatDeliveryAddress(parts: Pick<AddressParts, "streetName" | "streetNumber" | "floor" | "apartment">) {
   return [ `${parts.streetName.trim()} ${parts.streetNumber.trim()}`, parts.floor.trim() && `Piso ${parts.floor.trim()}`, parts.apartment.trim() && `Depto. ${parts.apartment.trim()}` ].filter(Boolean).join(", ");
 }

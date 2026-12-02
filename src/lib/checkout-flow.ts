@@ -20,7 +20,7 @@ export function checkoutIssueStep(issues: ZodIssue[]): 0 | 1 | 2 {
 }
 export function checkoutFieldName(path: PropertyKey[]) {
   if (path[0] === "delivery" && path[1] === "addressParts") return String(path[2]);
-  if (path[0] === "delivery" && path[1] === "addressReview") return "manualAddressConfirmation";
+  if (path[0] === "delivery" && path[1] === "addressReview") return "streetName";
   if (path[0] === "delivery" && path[1] === "province") return "provinceId";
   if (path[0] === "delivery" && path[1] === "address") return "streetName";
   return path[0] === "customer" || path[0] === "delivery" ? String(path[1]) : String(path[0]);

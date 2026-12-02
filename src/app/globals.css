@@ -2791,8 +2791,8 @@ form [aria-invalid="true"] { border-color: #a63830 !important; box-shadow: 0 0 0
 .checkout-progress .is-complete button { color: var(--teal); }
 .checkout-progress button:disabled { cursor: default; opacity: .65; }
 .checkout-step-count { font-size: 11px; letter-spacing: .04em; color: var(--muted); margin-bottom: 8px; }
-.checkout-step-heading { scroll-margin-top: 24px; }
-.checkout-step-heading:focus { outline: none; }
+.checkout-progress { scroll-margin-top: 24px; }
+.checkout-progress:focus { outline: none; }
 .checkout-step-actions { display: flex; align-items: center; gap: 18px; margin-top: 24px; }
 .checkout-step-actions > .text-button { min-width: 54px; min-height: 44px; }
 .checkout-step-actions > .button { flex: 1; }
@@ -2825,3 +2825,13 @@ form [aria-invalid="true"] { border-color: #a63830 !important; box-shadow: 0 0 0
 .postal-code-lookup { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; width: fit-content; max-width: 100%; font-size: 12px; }
 .checkout-postal-code .address-manual { min-height: 44px; align-items: center; }
 .checkout-postal-code input:disabled { background: #f4f5f3; color: var(--muted); cursor: not-allowed; }
+.checkout-heading { margin-bottom: 24px; }
+.checkout-heading h1 { font-size: clamp(22px, 2.2vw, 28px); font-weight: 500; line-height: 1.25; margin-bottom: 8px; letter-spacing: -.02em; }
+.checkout-heading p { font-size: 13px; line-height: 1.6; color: var(--muted); }
+.checkout-page { padding-top: 28px; }
+.checkout-reservation-note { display: flex; align-items: flex-start; gap: 8px; margin-top: 20px; font-size: 11px; line-height: 1.6; color: var(--muted); }
+.checkout-reservation-note svg { flex-shrink: 0; margin-top: 1px; }
+.checkout-address-assistance { display: grid; gap: 12px; padding: 16px 0; }
+.checkout-address-assistance > .address-search { justify-self: start; }
+.checkout-address-assistance > label { margin: 0; }
+.checkout-optional-address > summary { min-height: 44px; display: list-item; padding-block: 10px; }
