@@ -1,106 +1,39 @@
-# Prompt para continuar Órbita en otra sesión
+# Prompt de continuidad — Órbita
 
-Copiar el siguiente bloque completo en una sesión de Codex con acceso a la carpeta clonada. Si se usa ChatGPT sin herramientas locales, aclarar esa limitación y utilizar estas instrucciones como contexto, sin afirmar que se ejecutaron cambios o verificaciones.
+Actualizado el **2 de diciembre de 2026**. Copiar el bloque en Codex con la carpeta del repositorio abierta. No agregar secretos. En una sesión sin acceso a archivos, aclarar esa limitación y no afirmar ejecuciones.
 
 ```text
-Continuá el desarrollo del proyecto Órbita como Senior Full-Stack Engineer. Trabajá sobre el repositorio existente y conservá su arquitectura y decisiones. Primero inspeccioná el estado actual; no reinicies ni vuelvas a crear el proyecto.
+Continuá el proyecto Órbita como Senior Full-Stack Engineer sobre el repositorio existente. No recrees el proyecto. Usá la carpeta realmente abierta en esta PC; en la PC anterior era E:\2026\Ecommerce.
 
-REPOSITORIO Y ENTORNO
-- GitHub: https://github.com/dev-all/orbita.git
-- El código funcional fue verificado y sincronizado con main hasta 330e866. Puede haber commits posteriores: comprobá HEAD, remoto y cambios locales antes de trabajar.
-- La ruta anterior era E:\2026\Ecommerce; en esta PC usá la carpeta realmente abierta, sin asumir que coincide.
-- Node 24 LTS; máquina original Node 24.20.0, npm 11.19.0. Usamos npm y package-lock.json.
-- Leé AGENTS.md y la documentación pertinente de node_modules/next/dist/docs/ antes de escribir código Next.js.
+PRIMERO
+1. Leé AGENTS.md, docs/ESTADO_ACTUAL.md, docs/CONTINUAR_EN_OTRA_PC.md, GUIA_CENTRAL.md, docs/VALIDACIONES.md y publicacion_vercel.md. El resumen del 2 de diciembre contiene las decisiones vigentes; las secciones históricas pueden estar reemplazadas.
+2. Revisá git status, rama, remoto y últimos commits. Repo https://github.com/dev-all/orbita.git, trabajo actual en main. No fuerces cambios ni descartes trabajo local. Actualizá con fast-forward cuando el árbol esté limpio. Base funcional de este cierre: cae54e5; habrá un commit posterior de documentación. Consultá el HEAD real.
+3. Usamos npm/package-lock.json. Node comprobado 24.20.0, npm 11.19.0; mínimo Node 22.12.0. Si falta node_modules, npm ci. Leé la documentación pertinente de node_modules/next/dist/docs/ antes de escribir código Next.js.
+4. Verificá el entorno sin mostrar secretos. No sobrescribas .env.local. No ejecutes seeds, reset de base ni db push para retomar. Los productos son reales y el titular aceptó el catálogo para esta etapa.
 
-OBJETIVO DEL NEGOCIO
-- Tienda propia para Argentina: bazar, luego ferretería y tecnología.
-- Primer catálogo: 20 artículos de bazar para Navidad, con variantes.
-- Stock propio y compra al proveedor bajo pedido, con confirmación y plazos explícitos.
-- Despacho desde San Miguel, Buenos Aires. CP informado 1643, pendiente de verificar con el domicilio real. No hay local al público.
-- Ventas por web y WhatsApp; Mercado Libre automático queda para después.
-- Mercado Pago será el medio de cobro. Correo Argentino para cotizaciones; reparto local por definir. Facturación pendiente antes de vender.
-- Compras como invitado; las cuentas de clientes no son requisito inicial.
+STACK Y SERVICIOS
+Next.js 16.4.6 App Router, React 19.3.1, TypeScript estricto, Tailwind CSS 4.3.5, Prisma 7.10.1, Neon/PostgreSQL, Clerk 7.10.7, Zustand, Zod y Cloudinary. Conservar el lockfile y overrides salvo diagnóstico concreto. Tienda https://shop-orbita.vercel.app. Google/Clerk ya funciona para administración y ADMIN_USER_IDS autoriza en servidor. Compra como invitado.
 
-MARCA Y STACK
-- Se confirmó la paleta actual de Órbita: verde petróleo #17594F, tinta #172D34, blanco #FFFFFF y coral #CA6145. El nombre sigue provisional.
-- Next.js 16.4.6 App Router, React 19.3.1, TypeScript estricto, Tailwind CSS 4.3.5, Zustand y Zod.
-- Prisma 7.10.1 y PostgreSQL en Neon. Clerk 7.10.7 integrado para administración.
-- Hay override acotado de effect a 3.22.5 por una vulnerabilidad transitiva de @prisma/config. Conservarlo salvo diagnóstico y validación de un reemplazo.
-- ESLint 9.39.5 está fijado por compatibilidad con los plugins actuales de Next; emite aviso de fin de soporte al instalar. No forzar ESLint 10 sin resolver los peers.
-- Desarrollo local y Neon Free. Vercel Hobby no se asumirá apto para uso comercial. Existe Dockerfile standalone, Compose y guía para futuro VPS en Argentina. Docker no es necesario para arrancar.
+NEON Y ENTORNOS
+Una rama de Neon llamada production se usó inicialmente para desarrollo por decisión del titular. Verificá el destino actual antes de escribir; no supongas que el nombre separa datos. Hay nueve migraciones versionadas. Consultá migrate status y aplicá migraciones pendientes solo después de revisarlas y confirmar el destino. No inventes credenciales, no las pegues en el chat ni en documentación, no desactives TLS ni permisos administrativos. Las imágenes están en Cloudinary; Git no transfiere .env.local ni sesiones/borradores del navegador.
 
-LO IMPLEMENTADO
-- Portada, filtros, búsqueda, ordenamiento y fichas con variantes.
-- Carrito persistente y cotización simulada con precios y cantidades validados en servidor.
-- Catálogo ficticio de 20 productos / 40 variantes, ilustraciones SVG, CSV de muestra y plantilla de catálogo real.
-- /admin permite probar borradores por navegador en modo demo, con guardar, restaurar y descartar. Esos borradores no modifican la tienda pública.
-- En modo database, el panel exige sesión Clerk y coincidencia exacta con ADMIN_USER_IDS. Cada guardado vuelve a comprobar permisos en servidor.
-- Edición de productos y variantes existentes: descripción, categoría, visibilidad, destacado, precio, presentación, color, inventario y abastecimiento. No hay todavía altas o eliminaciones desde el panel.
-- Guardado transaccional con AdminAudit, movimientos físicos de inventario, control de versión y protección de stock reservado. Se probaron cinco escenarios de persistencia en PGlite efímero.
-- /api/webhooks/mercadopago devuelve 503 deliberadamente: no se implementó el procesamiento real.
+DECISIONES ACTUALES
+- Bazar en Argentina, marca/paleta actual de Órbita aceptada; ferretería y tecnología posteriores. Sin local abierto al público.
+- El comprador paga el envío y solo indica dónde recibe su compra. No elige origen ni local/nacional.
+- El operador define despacho desde San Miguel (1663/B1663) o CABA (1104/C1104, Av. Antártida Argentina 1100). Son puntos de despacho, no retiros públicos de Órbita.
+- Checkout aceptado para esta etapa: Tus datos, Entrega, Revisar y confirmar; campos conservados al volver; menú de categorías oculto; encabezado compacto; aviso de reserva al final.
+- Dirección sugerida es un desplegable opcional debajo de calle/altura. Se puede avanzar con dirección escrita sin consultar Georef, aplicar sugerencias ni pedir revisión manual. CUSTOMER_ENTERED distingue dirección escrita de sugerencia aplicada. No reintroduzcas el bloqueo eliminado.
+- CP puede quedar pendiente por elección explícita. Al confirmar envío, el operador completa/corrige el CP y confirma su revisión, origen, modalidad e importe. Georef no calcula ni certifica CPA.
+- Reserva inicial 1440 minutos; luego de confirmar envío, 120. El servidor controla stock, precios, versiones e idempotencia. El comprobante público excluye contacto, DNI y domicilio. El registro manual de un pago no mueve dinero.
+- Mercado Pago automático no está implementado; su webhook devuelve 503 deliberadamente. No hay tarifas reales de MiCorreo conectadas ni comunicaciones transaccionales automáticas.
+- orders:watch existe para desarrollo/VPS, pero se detiene al apagar la PC. No asumas que hay un programador externo activo en producción.
 
-NEON YA CONECTADO
-- La rama de Neon denominada production se usa temporalmente como desarrollo por decisión explícita del titular. No renombrarla ni migrar datos automáticamente.
-- Se comprobó que estaba vacía y se aplicaron las tres migraciones versionadas. Se cargaron 20 productos, 40 variantes, 3 pedidos ficticios, 1 cliente ficticio y 1 proveedor ficticio.
-- Las conexiones pooled y directa se verificaron. CATALOG_SOURCE=database y APP_ENV=development son la configuración local prevista.
-- No recrear tablas ni repetir el seed para cambiar de computadora. Ambas PCs comparten la misma base.
-- En la PC original hubo ETIMEDOUT por selección automática IPv4/IPv6 de Node. DATABASE_IPV4_ONLY=true solucionó la conexión con un ajuste del proceso, manteniendo TLS y sin IP fija. En otra PC probar false primero y usar true si se reproduce el problema.
-- El seed tiene apertura previa de conexión, maxWait 20 s y timeout 120 s para la carga remota inicial.
+VALIDACIÓN AL CIERRE
+69 pruebas, TypeScript y ESLint aprobados. Persistencia aprobó en una segunda ejecución; un error inicial de Prisma no se reprodujo y se documentó sin atribuirle una causa no probada. Las pruebas retiraron sus registros temporales. Navegador local: avance a revisión con dirección escrita, sin elegir sugerencias incluso después de buscarlas, y con CP pendiente; escritorio/móvil sin desbordamiento ni errores de consola. No se confirmó un pedido real desde el navegador. No hay un build completo nuevo acreditado para los últimos ajustes: verificarlo antes de afirmar que compilación o despliegue aprobaron. No repetir scripts que escriben en base sin necesidad y sin comprobar que el destino es desarrollo.
 
-SERVICIOS Y PENDIENTES
-- Clerk y ADMIN_USER_IDS están configurados en la PC original. El usuario autorizado se comprobó mediante la API y el titular confirmó login y guardado real. Las claves deben completarse privadamente en cada PC.
-- Se propuso usar Continuar con Google mediante Clerk. El usuario estaba evaluando esa opción; no asumir que ya habilitó Google ni cambiar de proveedor de autenticación por iniciativa propia.
-- Módulo de imágenes implementado con Cloudinary: JPG/PNG/WebP, hasta ocho fotos, portada por orden, texto alternativo y variante. ProductImage registra cargas disponibles y publicadas; guardar el producto publica la selección. Cuarta migración 20261127000000_product_images aplicada en la base compartida. Cloudinary configurado en la PC original: el titular confirmó que la gestión de imágenes funciona. Al completar las claves fue necesario reiniciar Next para actualizar remotePatterns; la misma foto luego respondió HTTP 200 desde el optimizador. Las fotos retiradas se conservan para recuperar; no hay borrado físico automático. Campo Instagram admite enlace de reel/publicación que abre otra pestaña. Consultar CONFIGURAR_NEON_CLERK.md.
-- Faltan reservas y pedidos reales, integración completa de Mercado Pago, webhooks idempotentes, Correo, correos transaccionales, políticas y circuito de facturación.
-- Los productos, precios, existencias y pedidos de muestra no son información comercial real.
+PRÓXIMO MÓDULO RECOMENDADO
+Cotización automática con API MiCorreo, primero en administración. En la revisión local anterior estaban sin configurar CORREO_API_USERNAME y CORREO_API_PASSWORD. Falta gestionar accesos QA/producción y customerId; no se contactó a Correo ni se afirmó tener acceso API por tener cuenta del portal. Verificar pesos/medidas y embalajes de pedidos mixtos; definir disponibilidad por origen. Implementar un adaptador del lado servidor para /rates, guardar tarifa/servicio/vencimiento/paquete/origen y recalcular ante cambios. Mantener cotización manual si falta CP, cobertura o el proveedor falla. No elegir automáticamente el origen más barato sin comprobar que puede despachar ese pedido. No inventar tarifas, vigencias ni credenciales; los mocks deben quedar identificados en pruebas.
 
-DOCUMENTOS QUE DEBÉS LEER
-1. README.md
-2. GUIA_CENTRAL.md: decisiones, Gantt y trabajo posterior.
-3. docs/CONTINUAR_EN_OTRA_PC.md
-4. docs/CONFIGURAR_NEON_CLERK.md
-5. docs/VALIDACIONES.md
-6. docs/DESPLIEGUE_DOCKER.md
-7. docs/MARCA.md
-
-PRIMERAS ACCIONES
-1. Revisar git status, rama, commits, Node y npm. Preservar cualquier cambio existente.
-2. Si faltan dependencias, instalar con npm ci y generar Prisma con npm run db:generate.
-3. Revisar únicamente presencia y estado de variables, nunca imprimir sus valores. Usar npm run db:check; env:check puede fallar legítimamente mientras Clerk siga pendiente.
-4. Comprobar el catálogo con npm run dev. Reutilizar servidores del usuario cuando existan y no detenerlos sin necesidad.
-5. Detener el servidor propio antes de typecheck/build: ejecutar ambos a la vez con dev ya produjo errores por tipos regenerados en .next/dev/types.
-6. Informar qué funciona en esta PC y qué sigue pendiente. Continuar con la configuración de Clerk si el titular ya completó sus claves; mientras falten, avanzar en tareas independientes como la gestión de imágenes, explicitando la dependencia del almacenamiento real.
-
-REGLAS
-- No pedir claves en el chat, inventar credenciales ni subir .env.local a Git. Indicar al titular dónde completarlas localmente.
-- No desactivar TLS, permisos del panel o protecciones de stock para hacer pasar una prueba.
-- No ejecutar reset, borrar datos, repetir seeds remotos, force push ni modificar configuraciones globales sin justificar y respetar autorización.
-- Diagnosticar la causa antes de corregir fallos; no actualizar dependencias indiscriminadamente.
-- Mantener la paleta y actualizar la guía central y el informe de validaciones con avances reales.
-- Distinguir implementación, pruebas locales y validación externa. No afirmar que una cuenta o integración funciona hasta comprobarlo.
-- El repo de Sonny Sangha solo se usó como referencia funcional; su código no es la base comercial del proyecto.
-- El usuario prefiere que avances sin confirmaciones repetidas para trabajo reversible ya autorizado. Pedí solamente datos o decisiones que realmente falten, sin detener tareas independientes.
+FORMA DE TRABAJO
+Actuá sobre lo autorizado, diagnosticá antes de corregir y mantené explicaciones para operadores/clientes sin jerga técnica en la interfaz. No publiques cambios o ejecutes cobros por suposición. Usá main mientras siga siendo la rama acordada y no crees otra por rutina. Preservá datos comerciales y trabajo ajeno. Respondé primero con un resumen breve de lo encontrado y el siguiente trabajo concreto; avanzá con verificaciones independientes y pedí solo información que falte realmente.
 ```
-
-
-ACTUALIZACIÓN DE CATÁLOGO DEL 27 DE NOVIEMBRE
-- Implementados Nuevo producto (siempre oculto), alta de variantes, SKU único sin distinguir mayúsculas, publicación con validación de fotos/precio/paquete y ocultamiento sin borrar historial ni reservas.
-- Quinta migración: 20261127001000_catalog_management, aplicada en Neon. Agrega Variant.active, índice único lower(sku) y permite paquete cero solamente en borradores ocultos.
-- A pedido del titular se agregaron 50 propuestas navideñas ocultas, con precio/stock cero y características pendientes. No hay ranking de ventas comprobado. Son 70 productos totales al terminar la carga; conservar las 20 fichas y fotos anteriores.
-- Datos en src/lib/christmas-catalog.ts; hoja de trabajo data/catalogo-navidad-50.csv; seed protegido npm run db:seed:christmas omite los IDs existentes y no publica ni sobrescribe datos.
-- Ya no asumir que el panel solo edita variantes existentes. Leer CONFIGURAR_NEON_CLERK.md para creación, publicación y carga navideña. Próximo módulo: pedidos y reservas antes de Mercado Pago.
-
-
-ACTUALIZACIÓN DE PEDIDOS Y RESERVAS
-- Implementado `/admin/pedidos`, con autorización en cada lectura y acción, creación WhatsApp, reservas de stock propio, pagos y devoluciones registrados manualmente, preparación, despacho, entrega, cancelación, vencimiento y revisión de pagos tardíos.
-- Sexta migración 20261127002000_orders_reservations aplicada. Customer.email ahora es opcional. No modificar ni convertir las tres muestras originales: son de consulta y reservationStatus NONE.
-- Registro manual en el panel no ejecuta ni valida automáticamente operaciones en Mercado Pago; no hay mensajes automáticos de WhatsApp.
-- Reserva atómica, solicitud idempotente y bloqueo de pedido. Las modificaciones de inventario también invalidan Product.updatedAt para impedir que el editor restaure un stock viejo.
-- Procesamiento de vencimientos: panel visible cada minuto; npm run orders:watch para proceso continuo local/VPS; npm run orders:expire para una pasada; GET protegido /api/internal/reservations/expire para otro programador. CRON_SECRET queda pendiente si se elige la ruta HTTP. No asumir que ya hay cron externo ni que el proceso continúa con esta PC apagada.
-- Probar con artículos de muestra mediante Pedido de prueba, solo en desarrollo. No se mezclan artículos reales y ficticios. Solo stock propio; pedidos de proveedor, edición posterior de líneas, pagos parciales y devoluciones físicas quedan pendientes.
-- npm run test:orders:db comprueba concurrencia real y retira sus propios fixtures. Usar datos ficticios en desarrollo. Leer CONFIGURAR_NEON_CLERK.md para el flujo completo y docs/VALIDACIONES.md para los resultados.
-- Próximo hito: integración y conciliación de Mercado Pago, con webhooks verificados, sin habilitar cobros reales antes de las pruebas.
-
-Actualización del 28 de noviembre: existen siete migraciones. Aplicar migraciones y generar el cliente al retomar. El carrito comprueba precios/stock; las solicitudes web reservan stock propio por dos horas con envío pendiente de cotizar. El operador confirma el envío desde Pedidos antes del registro manual del pago. PUBLIC_CHECKOUT_ENABLED está activado solo en el entorno local actual; las plantillas quedan desactivadas. CHECKOUT_TRUST_PROXY permanece false localmente. No habilitarlo sin comprobar el proxy. Mercado Pago automático y Correo automático siguen pendientes. Consultar la guía central y CONFIGURAR_NEON_CLERK para el circuito. No afirmar que los avisos de cambios cubren el botón Atrás interno ni que se realizó una revisión visual autenticada si no se efectuó.
-
-Actualización posterior del 28 de noviembre: el titular confirmó que los productos son reales. Se quitaron etiquetas internas y textos de demostración del catálogo comercial, sin modificar sus precios, stock, fotos ni publicación. Son ocho migraciones. Reserva inicial configurable de 1440 minutos; posterior al envío, 120. El panel permite retomar reservas vencidas sin pagos, controla la ejecución automática, filtra próximas a vencer y prepara mensajes de WhatsApp sin enviarlos. Checkout/comprobante no cargan todo el catálogo. Producción requiere proxy confiable para recibir solicitudes. El carrito se revisa al volver a la pestaña. Leer el último apartado de la guía central para reemplazar decisiones anteriores sobre productos de muestra y plazos. No convertir pedidos históricos de prueba en ventas.
