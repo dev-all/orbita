@@ -2,6 +2,8 @@
 
 Actualización de continuidad: **5 de diciembre de 2026**. Consultar primero [Estado actual y próximos pasos](docs/ESTADO_ACTUAL.md) y [Preparación e integración con Correo](docs/INTEGRACION_CORREO.md). El titular solicitó los accesos; se prepararon registro de bultos, consulta MiCorreo y emulación sin claves. La conexión real sigue pendiente de homologación. Las secciones de planificación inicial y las actualizaciones siguientes conservan el historial; las decisiones posteriores reemplazan a las anteriores.
 
+Para validar esta entrega, seguir [Cómo probar envíos y acceso administrativo](docs/PRUEBAS_ENVIOS_Y_ACCESO.md): comandos, resultados esperados y recorrido manual en una base de pruebas.
+
 Crear una tienda propia para Argentina con Next.js y PostgreSQL, empezando con veinte productos de bazar para Navidad. El objetivo es completar primero una compra confiable y administrar pedidos e inventario desde un único panel. La marca debe permitir incorporar ferretería y tecnología después.
 
 Esta guía concentra decisiones, alcance, dependencias y trabajo futuro. Las fechas son una propuesta de organización, no una fecha de entrega comprometida. Cada tarea se marcará completada únicamente cuando exista su resultado verificable. Consultar el estado real del primer hito al final de esta guía.

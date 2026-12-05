@@ -2,6 +2,8 @@
 
 Actualizado el **5 de diciembre de 2026**. El titular solicitó la integración; las credenciales están pendientes. No se consultaron tarifas reales ni se dieron de alta envíos mediante API.
 
+Para ejecutar las verificaciones y el recorrido manual, seguir [Cómo probar envíos y acceso administrativo](PRUEBAS_ENVIOS_Y_ACCESO.md).
+
 ## Uso del panel
 
 En **Administración → Pedidos**, abrir una solicitud **Envío a cotizar** con reserva vigente:
