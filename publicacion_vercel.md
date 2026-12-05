@@ -379,9 +379,11 @@ Editar productos desde el panel guarda los datos en Neon y no requiere un nuevo 
 Los paneles y planes pueden cambiar. Ante diferencias de etiquetas o requisitos, consultar esas fuentes y verificar el estado real del proyecto; no asumir que los pasos pendientes se ejecutaron por estar documentados.
 
 
-Actualización de despachos: el comprador puede elegir San Miguel (B1663) o Correo Argentino de Av. Antártida Argentina 1100, CABA (C1104). Los puntos se definen en src/lib/shipping.ts y la elección se conserva en el pedido. El envío siempre está a cargo del comprador. La última aclaración del titular indica que todavía no dispone de credenciales de API; las tarifas se confirman por el equipo hasta completar la integración.
+Actualización de despachos al 5/12/2026: el operador elige San Miguel (B1663) o Correo Argentino de Av. Antártida Argentina 1100, CABA (C1104). El comprador solo informa el destino y paga el envío. La solicitud de acceso a Correo está enviada por el titular; las claves siguen pendientes. Se incorporó preparación de bultos y consulta MiCorreo con emulación aislada. Mantener `CORREO_API_ENV=disabled` hasta homologar; ver [configuración y diferencias con PAQ.AR](docs/INTEGRACION_CORREO.md). Las tarifas se acuerdan y registran manualmente.
 
 ### Buscar localidad/dirección devuelve 403 en shop-orbita.vercel.app
+
+Consultar también al final la revisión del timeout administrativo local del 5/12/2026.
 
 Si la respuesta de /api/delivery/georef es 403 con Solicitud no permitida, la aplicación rechazó el origen antes de llamar a Georef. Revisar la configuración del despliegue:
 
@@ -394,3 +396,18 @@ Si la respuesta de /api/delivery/georef es 403 con Solicitud no permitida, la ap
 7. En Entrega, seleccionar Ciudad Autónoma de Buenos Aires, escribir Retiro y pulsar Buscar localidad. La consulta debe devolver Retiro · Comuna 1. Si aparece 503, inspeccionar la respuesta: es un fallo diferente del 403.
 
 No deshabilitar la comprobación de origen para resolverlo. Esa misma configuración protege las solicitudes de compra y la subida de imágenes. Se confirmó que el proveedor Georef reconoce Retiro con provincia 02; no es necesario registrarse ni crear claves de Georef para esta búsqueda.
+
+### Comprobar acceso administrativo local — 5/12/2026
+
+Se diagnosticó un timeout provocado por el arranque del servidor de prueba con `HOSTNAME=127.0.0.1`. NextURL normalizaba esa dirección a `localhost`; Clerk transmitía el estado autenticado/no autenticado mediante una reescritura a ese origen. La diferencia con el origen interno del servidor convertía la reescritura en una nueva solicitud al mismo servidor. Las redirecciones iniciales respondían, pero el renderizado posterior quedaba esperando. No fue necesario cambiar permisos ni claves de Clerk.
+
+Para reproducir el flujo correctamente, con claves Development locales ya configuradas:
+
+```powershell
+npm run build
+npm run test:admin:http
+```
+
+Si el build vigente ya corresponde a las fuentes actuales, no hace falta repetirlo. El verificador inicia un standalone propio en un puerto libre, usa `localhost` de forma consistente y lo detiene al terminar. Comprueba la pantalla de ingreso, el bloqueo de pedidos para un visitante anónimo, las redirecciones esperadas de Clerk y el retorno anónimo a la página de ingreso. No imprime claves, cookies ni enlaces de verificación; no envía formularios Google ni cambia pedidos. Sí necesita conectividad con la instancia de desarrollo de Clerk.
+
+En el trabajo cotidiano, usar `npm run dev` y la URL `http://localhost:3000`. No trasladar el override `HOSTNAME=127.0.0.1` del diagnóstico a las instrucciones de arranque. Esta corrección corresponde a la comprobación local; no se modificó el despliegue de Vercel ni la configuración Docker/VPS.

@@ -12,6 +12,8 @@ import { priceToCents } from "@/lib/admin-schema";
 import { useUnsavedForm, useUnsavedNavigation } from "./unsaved-changes";
 import { useFormFeedback } from "./form-feedback";
 import { Notification, type Notice } from "./notification";
+import { ShipmentFields } from "./shipment-fields";
+import { ShipmentQuote } from "./shipment-quote";
 
 const subscribe = () => () => {};
 const useReady = () => useSyncExternalStore(subscribe, () => true, () => false);
@@ -170,6 +172,7 @@ function NewOrder({ options, allowDemo, notify, onCreated, onCancel }: {
 }
 
 const actionLabels: Record<OrderCommand["action"], string> = {
+  PACK: "Preparar envío",
   REOPEN: "Retomar solicitud",
   QUOTE: "Confirmar envío",
   PAY: "Registrar pago verificado", PREPARE: "Iniciar preparación", SHIP: "Registrar despacho", DELIVER: "Confirmar entrega",
@@ -191,11 +194,19 @@ function OrderInformation({ order, notify }: { order: OrderDetail; notify: (noti
     const common = { orderId: order.id, version: order.version, requestKey: commandKey, action };
     const data = action === "PAY" || action === "REFUND" ? { ...common, reference: form.get("reference"), amountCents: priceToCents(String(form.get("amount"))), verified: form.has("verified") }
       : action === "QUOTE" ? { ...common, shippingCents: priceToCents(String(form.get("shipping"))), method: form.get("method"), shippingOriginId: form.get("shippingOriginId"), postalCode: form.get("postalCode"), postalCodeReviewed: form.has("postalCodeReviewed"), confirmed: form.has("confirmed") }
+      : action === "PACK" ? { ...common, preparation: {
+        shippingOriginId: form.get("shippingOriginId"), postalCode: form.get("postalCode"), postalCodeReviewed: form.has("postalCodeReviewed"),
+        parcels: Array.from({ length: Math.min(10, Number(form.get("parcelCount"))) }, (_, index) => Object.fromEntries(
+          ["weightGrams", "heightCm", "widthCm", "lengthCm"].map((key) => [key, Number(form.get(`parcel-${index}-${key}`))]))),
+        notes: form.get("packingNotes"), measurementsConfirmed: form.has("measurementsConfirmed"),
+      } }
       : action === "REOPEN" ? { ...common, confirmed: form.has("confirmed") }
       : action === "CANCEL" ? { ...common, note: form.get("note") }
       : action === "SHIP" ? { ...common, carrier: form.get("carrier"), trackingCode: form.get("trackingCode") } : common;
     const parsed = orderCommandSchema.safeParse(data);
-    if (!parsed.success) { feedback.report(element, parsed.error.issues, (path) => path[0] === "amountCents" ? "amount" : path[0] === "shippingCents" ? "shipping" : String(path[0])); notify({ tone: "error", title: "Revisá la operación", description: "Completá o corregí los campos señalados en el formulario." }); return; }
+    if (!parsed.success) { feedback.report(element, parsed.error.issues, (path) => path[0] === "preparation"
+      ? path[1] === "parcels" ? `parcel-${String(path[2])}-${String(path[3])}` : path[1] === "notes" ? "packingNotes" : String(path[1])
+      : path[0] === "amountCents" ? "amount" : path[0] === "shippingCents" ? "shipping" : String(path[0])); notify({ tone: "error", title: "Revisá la operación", description: "Completá o corregí los campos señalados en el formulario." }); return; }
     setBusy(true); notify(null);
     try {
       const result = await changeOrderAction(parsed.data);
@@ -223,17 +234,25 @@ function OrderInformation({ order, notify }: { order: OrderDetail; notify: (noti
         notify({ tone: "success", title: "Resumen copiado", description: "Podés pegarlo en tu conversación con el cliente. No se envió ningún mensaje." });
       } catch { notify({ tone: "error", title: "No se pudo copiar", description: "Revisá el permiso de portapapeles del navegador." }); }
     }}><Copy size={16} aria-hidden="true" /> Copiar resumen para el cliente</button>
+    {order.shipmentPreparation && <section className="shipment-summary"><h3>Envío preparado</h3>
+      <p>{shippingOriginName(order.shipmentPreparation.shippingOriginId)} → CP {order.shipmentPreparation.postalCode}</p>
+      <ul>{order.shipmentPreparation.parcels.map((parcel, index) => <li key={index}>Bulto {index + 1}: {parcel.weightGrams} g · {parcel.heightCm} × {parcel.widthCm} × {parcel.lengthCm} cm (alto × ancho × largo)</li>)}</ul>
+      {order.shipmentPreparation.notes && <p>{order.shipmentPreparation.notes}</p>}
+      <small>Medidas verificadas el {orderDate(order.shipmentPreparation.preparedAt)}.</small>
+      {order.managed && order.status === "AWAITING_SHIPPING" && !action && <ShipmentQuote orderId={order.id} version={order.version} />}
+    </section>}
     <section className="order-operations"><h3>Próxima acción</h3>
       {!order.managed ? <p>Esta muestra es de solo lectura. Creá un pedido de prueba nuevo para comprobar reservas y estados.</p> : <>
-        {!action && <div className="order-action-buttons">{actions.map((candidate) => <button key={candidate} type="button" className={candidate === "CANCEL" ? "order-danger-button" : "button"} onClick={() => { setCommandKey(crypto.randomUUID()); setAction(candidate); }}>{actionLabels[candidate]}</button>)}
+        {!action && <div className="order-action-buttons">{actions.map((candidate) => <button key={candidate} type="button" className={candidate === "CANCEL" ? "order-danger-button" : "button"} onClick={() => { feedback.clear(); setCommandKey(crypto.randomUUID()); setAction(candidate); }}>{actionLabels[candidate]}</button>)}
           {!actions.length && <p>El pedido completó este circuito. Los cambios posteriores al despacho requieren gestionar una devolución.</p>}</div>}
         {action && <form method="post" className="order-command-form" noValidate onChangeCapture={guard.markDirty} onSubmit={submit} aria-busy={busy}><h4>{actionLabels[action]}</h4>{feedback.summary}<fieldset disabled={busy}>
+          {action === "PACK" && <ShipmentFields order={order} feedback={feedback} markDirty={guard.markDirty} />}
           {(action === "PAY" || action === "REFUND") && <><p>Importe total del pedido: <strong>{orderMoney(order.totalCents)}</strong>. Este registro no opera sobre Mercado Pago.</p>
             <label>Referencia de la operación<input name="reference" {...feedback.attributes("reference")} required minLength={6} maxLength={80} autoComplete="off" /></label>
             <label>Importe {action === "PAY" ? "acreditado" : "devuelto"} (ARS)<input name="amount" {...feedback.attributes("amount")} required inputMode="decimal" pattern="[0-9]+([.,][0-9]{1,2})?" /></label>
             <label className="order-check"><input name="verified" {...feedback.attributes("verified")} type="checkbox" required /> Verifiqué la operación y su importe en Mercado Pago.</label></>}
           {action === "QUOTE" && <><p>Definí el despacho y la modalidad según el domicilio y la disponibilidad. Al confirmar, la reserva se renovará por el plazo configurado para coordinar el pago.</p>
-            <label>Punto de despacho<select name="shippingOriginId" {...feedback.attributes("shippingOriginId")} defaultValue="" required><option value="">Elegí un punto de despacho</option>{shippingOrigins.map((origin) => <option key={origin.id} value={origin.id}>{origin.name} · {origin.postalLabel}</option>)}</select></label>
+            <label>Punto de despacho<select name="shippingOriginId" {...feedback.attributes("shippingOriginId")} defaultValue={order.shipmentPreparation?.shippingOriginId ?? ""} required><option value="">Elegí un punto de despacho</option>{shippingOrigins.map((origin) => <option key={origin.id} value={origin.id}>{origin.name} · {origin.postalLabel}</option>)}</select></label>
             <label>Modalidad de entrega<select name="method" {...feedback.attributes("method")} defaultValue="" required><option value="">Elegí la modalidad</option><option value="NATIONAL">Envío nacional</option><option value="LOCAL">Reparto local</option></select></label>
             <label>Código postal de entrega<input name="postalCode" {...feedback.attributes("postalCode")} defaultValue={order.delivery?.postalCode ?? ""} required maxLength={8} autoCapitalize="characters" placeholder="Ej.: 1663 o B1663ABC" /></label>
             <a className="text-button postal-code-lookup" href={postalCodeLookupUrl} target="_blank" rel="noopener noreferrer">Consultar CPA en Correo Argentino ↗</a>

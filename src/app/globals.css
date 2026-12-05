@@ -2608,6 +2608,16 @@ th {
 .order-command-form input:not([type="checkbox"]), .order-command-form textarea { display: block; width: 100%; margin-top: 8px; padding: 11px; background: white; border: 1px solid var(--line); border-radius: 7px; font: inherit; }
 .order-command-form .admin-form-actions { justify-content: flex-start; }
 .order-command-form .button { display: inline-flex; align-items: center; gap: 8px; }
+.order-command-form select { display: block; width: 100%; margin-top: 8px; padding: 11px; background: white; border: 1px solid var(--line); border-radius: 7px; font: inherit; }
+.order-command-form fieldset.shipment-parcel { border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px 16px; margin: 20px 0; background: white; }
+.shipment-parcel legend { padding: 0 6px; font-size: 13px; font-weight: 600; }
+.shipment-dimensions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 14px; }
+.shipment-summary { margin-top: 24px; padding: 20px; border: 1px solid var(--line); border-radius: 9px; }
+.shipment-summary p, .shipment-summary li, .shipment-quote p { font-size: 13px; line-height: 1.7; overflow-wrap: anywhere; }
+.shipment-summary ul { padding-left: 20px; }
+.shipment-summary small { color: var(--muted); font-size: 12px; }
+.shipment-quote { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+@media (max-width: 400px) { .shipment-dimensions { grid-template-columns: minmax(0, 1fr); } }
 .order-timeline ol { list-style: none; margin: 0; padding: 0 0 0 18px; border-left: 1px solid var(--line); }
 .order-timeline li { position: relative; padding: 0 0 24px 8px; }
 .order-timeline li::before { content: ""; position: absolute; left: -23px; top: 4px; width: 8px; height: 8px; border-radius: 50%; background: var(--teal); box-shadow: 0 0 0 4px white; }

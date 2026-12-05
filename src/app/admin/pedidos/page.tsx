@@ -3,6 +3,7 @@ import { UserButton } from "@clerk/nextjs";
 import type { Prisma } from "@/generated/prisma/client";
 import { adminAccess } from "@/lib/admin-access";
 import { getDb } from "@/lib/db";
+import { readShipmentPreparation } from "@/lib/shipment-preparation";
 import { orderStatuses } from "@/lib/order-policy";
 import type { OrderDetail, OrderSummary } from "@/lib/order-view";
 import { OrdersWorkspace } from "@/components/orders-workspace";
@@ -55,6 +56,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
     version: selected.version, managed: !!selected.createdBy, notes: selected.notes, carrier: selected.carrier, trackingCode: selected.trackingCode,
     shippingQuoted: selected.shippingQuoted, channel: selected.channel,
     delivery: selected.deliveryAddress as OrderDetail["delivery"],
+    shipmentPreparation: readShipmentPreparation(selected.deliveryAddress),
     items: selected.items.map(({ id, productName, sku, color, variantLabel, quantity, unitPriceCents, leadDays }) => ({ id, productName, sku, color, variantLabel, quantity, unitPriceCents, leadDays })),
     payments: selected.payments.map((payment) => ({ provider: payment.provider, reference: payment.externalId, status: payment.status, amountCents: payment.amountCents })),
     events: selected.events.map((event) => ({ id: event.id, action: event.action, toStatus: event.toStatus, note: event.note, createdAt: event.createdAt.toISOString(), system: event.actorId.startsWith("SYSTEM:") })),

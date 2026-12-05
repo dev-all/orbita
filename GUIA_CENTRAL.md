@@ -1,6 +1,6 @@
 # Guía central de la tienda y plan de lanzamiento
 
-Actualización de continuidad: **2 de diciembre de 2026**. Consultar primero [Estado actual y próximos pasos](docs/ESTADO_ACTUAL.md): reúne las decisiones vigentes, el checkout aceptado, las verificaciones y los pendientes de MiCorreo. Las secciones de planificación inicial y las actualizaciones siguientes conservan el historial; las decisiones posteriores reemplazan a las anteriores.
+Actualización de continuidad: **5 de diciembre de 2026**. Consultar primero [Estado actual y próximos pasos](docs/ESTADO_ACTUAL.md) y [Preparación e integración con Correo](docs/INTEGRACION_CORREO.md). El titular solicitó los accesos; se prepararon registro de bultos, consulta MiCorreo y emulación sin claves. La conexión real sigue pendiente de homologación. Las secciones de planificación inicial y las actualizaciones siguientes conservan el historial; las decisiones posteriores reemplazan a las anteriores.
 
 Crear una tienda propia para Argentina con Next.js y PostgreSQL, empezando con veinte productos de bazar para Navidad. El objetivo es completar primero una compra confiable y administrar pedidos e inventario desde un único panel. La marca debe permitir incorporar ferretería y tecnología después.
 

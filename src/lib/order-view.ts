@@ -1,4 +1,5 @@
 import type { OrderState } from "./order-policy";
+import type { readShipmentPreparation } from "./shipment-preparation";
 export interface OrderSummary {
   id: string; number: string; status: OrderState; customerName: string; totalCents: number;
   createdAt: string; reservationExpiresAt: string | null; reservationStatus: string;
@@ -6,6 +7,7 @@ export interface OrderSummary {
   shippingQuoted: boolean; channel: string;
 }
 export interface OrderDetail extends OrderSummary {
+  shipmentPreparation?: ReturnType<typeof readShipmentPreparation>;
   customerPhone: string; customerEmail: string | null; notes: string | null;
   subtotalCents: number; shippingCents: number; carrier: string | null; trackingCode: string | null;
   delivery: { method?: string; postalCode?: string; postalCodePending?: boolean; postalCodeReviewed?: boolean; address?: string; city?: string; province?: string; shippingOriginId?: string; recipientDni?: string; addressReview?: "CUSTOMER_ENTERED" | "CUSTOMER_CONFIRMED" | "MANUAL_REVIEW" } | null;

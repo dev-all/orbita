@@ -1,5 +1,33 @@
 # Estado técnico y validaciones
 
+## Timeout administrativo local — diagnóstico cerrado, 5 de diciembre de 2026
+
+La prueba anterior arrancaba el standalone con `HOSTNAME=127.0.0.1`. Se reprodujo el timeout tanto sin encabezados de navegación como después de la verificación anónima de Clerk; por eso no bastaba con recibir un 307 inicial. El backend de Clerk resolvía por separado la autenticación anónima en milisegundos y la solicitud a su servicio respondió 200. No hubo evidencia de bloqueo por consultas de pedidos ni por la integración de envíos.
+
+La inspección del SDK instalado y una llamada controlada a `proxy` mostraron que NextRequest/NextURL normalizaba `127.0.0.1` a `localhost`, y Clerk emitía una reescritura a `http://localhost:3000/admin/ingresar`. Al no coincidir con el origen interno de arranque `127.0.0.1`, Next la trataba como destino externo y la solicitud volvía al mismo servidor. Cambiar únicamente el binding del servidor de prueba a `localhost` eliminó el bloqueo: ingreso 200 en 1398 ms y acceso restringido de pedidos 200 en 590 ms. La ida/vuelta anónima a Clerk terminó en ingreso 200.
+
+Se incorporó `npm run test:admin:http`. Aprobó sobre el standalone sin instrumentación: ingreso anónimo 200 en 685 ms; pedidos restringidos 200 en 499 ms; redirecciones de verificación correctas en 30/15 ms; recorrido anónimo completo y conservación del bloqueo de pedidos en 1526 ms. El script reserva su propio puerto, usa binding/origen localhost y detiene su proceso al terminar. No consulta pedidos, envía formularios Google ni utiliza cookies de un usuario; las cookies anónimas quedan solo en memoria y los redirects se restringen al origen local y la instancia Clerk configurada.
+
+Las trazas temporales de aplicación y runtime se retiraron; los runtimes generados se restauraron comparando sus hashes. No se cambiaron controles de acceso, credenciales, TLS, DNS o configuración global. La herramienta de navegador y su alternativa nativa no pudieron inicializar su kernel (`os error 3`); no se atribuye una validación visual ni un ingreso Google a estas pruebas HTTP. Esto cierra el timeout de la comprobación local, no certifica el formulario de bultos visualmente ni un despliegue de Vercel.
+
+El corte de catálogo registrado antes es un incidente separado: no se atribuye a esta causa sin evidencia. El historial de esa comprobación continúa debajo.
+
+## Preparación de envíos y contrato MiCorreo — 5 de diciembre de 2026
+
+`npm test`: 81 aprobadas; después del ajuste para aceptar la fecha de preparación guardada se repitieron las 12 pruebas de envíos, aprobadas. TypeScript y ESLint aprobaron. `npm run build` con las fuentes finales aprobó compilación, tipos, rutas y generación del standalone; no acredita por sí solo un despliegue en Vercel.
+
+`npm run shipping:emulate` aprobó autenticación/cotización mediante transporte inyectado en memoria, sin red, claves locales o base de datos. Sus importes son exclusivamente fixtures y no aparecen en la tienda. Se probaron separación QA/pedidos reales, errores HTTP/red, aborto a los ocho segundos con reloj controlado, respuesta máxima, vigencia, unidades, centavos y rechazo de multibulto. El adaptador no se homologó con Correo.
+
+`npm run test:store:db` aprobó con sus registros temporales retirados. Guardado PACK con dos bultos: dos solicitudes concurrentes con la misma clave producen un evento y una versión; conservan stock, importe, estado, DNI y vencimiento. Se rechazan versiones antiguas, preparación con reserva vencida y confirmación con origen/CP distintos. El comprobante público no incluye preparación ni domicilio. No se modificaron artículos/pedidos comerciales ni se ejecutaron pagos externos.
+
+La revisión del manual PAQ.AR v2 identificó un protocolo diferente y la restricción de procesar solo el primer elemento de parcels. No se inventaron hosts ni se implementó alta de órdenes con credenciales de otro servicio. El formulario administrativo nuevo no se recorrió con sesión de navegador; esa validación visual e interactiva queda pendiente. No hubo publicación Git ni cambios en Vercel o ajustes globales.
+
+Comprobación HTTP del standalone local: la primera tanda de solicitudes agotó 30 segundos. Después respondieron `/api/health` 200 (aproximadamente 1 s), `/checkout` 200 (1,5 s) y `/` 200 (5,5 s), sin indicador de error de aplicación. Antes de recuperarse, el catálogo registró un corte y el agotamiento de su único reintento. Una consulta independiente `pg` con `SELECT 1`, las mismas variables y la misma política de red respondió en unos 3 s; los valores cargados por Node coincidían con el parser dotenv, sin imprimirlos. No se determinó la causa del corte inicial ni se modificaron timeouts, TLS, DNS o credenciales para ocultarlo.
+
+`/admin/pedidos`, consultado sin sesión mediante HTTP, volvió a agotar 30 s. No se atribuye sin evidencia a la API de Correo ni se da por verificado el acceso administrativo del standalone. Reproducir con navegador/sesión e inspeccionar la ruta de autenticación antes de publicar esta versión. El servidor temporal se detuvo al terminar. No se tocó el despliegue actual.
+
+El historial anterior continúa debajo.
+
 Fecha: 22 de noviembre de 2026.
 
 ## Entorno

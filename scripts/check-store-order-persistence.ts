@@ -46,6 +46,28 @@ async function main() {
     for (const key of ["customerName", "customerPhone", "customerEmail", "deliveryAddress", "recipientDni", "dni", "id", "publicTokenHash"]) assert.equal(key in receipt, false);
     assert.equal(await storeOrderReceipt(db, secondToken), null);
     await assert.rejects(changeManagedOrder(db, await command(id, "PAY", { reference: `TEST-${randomUUID()}`, amountCents: 20000, verified: true }), fixture), OrderError);
+    stage = "preparar envío";
+    const preparation = { shippingOriginId: "caba-retiro", postalCode: "b1663abc", postalCodeReviewed: true,
+      parcels: [{ weightGrams: 900, heightCm: 15, widthCm: 20, lengthCm: 30 }, { weightGrams: 700, heightCm: 10, widthCm: 20, lengthCm: 25 }],
+      notes: "Fixture de embalaje", measurementsConfirmed: true };
+    const beforePacking = await get(id);
+    const packing = await command(id, "PACK", { preparation });
+    await Promise.all([changeManagedOrder(db, packing, fixture), changeManagedOrder(db, packing, fixture)]);
+    const packed = await get(id);
+    assert.equal(packed.version, beforePacking.version + 1);
+    assert.equal(packed.status, "AWAITING_SHIPPING");
+    assert.equal(packed.totalCents, beforePacking.totalCents);
+    assert.equal(packed.shippingQuoted, false);
+    assert.equal(packed.reservationExpiresAt?.getTime(), beforePacking.reservationExpiresAt?.getTime());
+    assert.equal((await inventory()).reserved, 2);
+    assert.equal(await db.orderEvent.count({ where: { orderId: id, action: "PACK" } }), 1);
+    const privateDelivery = packed.deliveryAddress as Record<string, unknown>;
+    assert.equal(privateDelivery.recipientDni, data.customer.dni);
+    assert.equal(privateDelivery.postalCodePending, false);
+    assert.equal((privateDelivery.shipmentPreparation as { parcels: unknown[] }).parcels.length, 2);
+    assert.equal(JSON.stringify(await storeOrderReceipt(db, token)).includes("shipmentPreparation"), false);
+    await assert.rejects(changeManagedOrder(db, { ...packing, requestKey: randomUUID() }, fixture), OrderError);
+    await assert.rejects(changeManagedOrder(db, await command(id, "QUOTE", { shippingCents: 3000, method: "LOCAL", shippingOriginId: "san-miguel", confirmed: true, postalCode: "1663", postalCodeReviewed: true }), fixture), OrderError);
     const quote = { shippingCents: 3000, method: "LOCAL", shippingOriginId: "caba-retiro", confirmed: true, postalCode: "b1663abc", postalCodeReviewed: true };
     await assert.rejects(command(id, "QUOTE", { ...quote, postalCode: "" }));
     await assert.rejects(command(id, "QUOTE", { ...quote, postalCodeReviewed: false }));
@@ -68,6 +90,7 @@ async function main() {
     stage = "vencer y retomar reserva";
     const expired = await createStoreOrder(db, { ...data, requestKey: randomUUID(), accessToken: secondToken });
     await db.order.update({ where: { id: expired }, data: { reservationExpiresAt: new Date(Date.now() - 60000) } });
+    await assert.rejects(changeManagedOrder(db, await command(expired, "PACK", { preparation }), fixture), OrderError);
     await assert.rejects(changeManagedOrder(db, await command(expired, "QUOTE", { ...quote, method: "NATIONAL", shippingOriginId: "san-miguel" }), fixture), OrderError);
     assert.equal(await expireReservations(db, 25, new Date(), [variantId]), 1);
     assert.equal(await expireReservations(db, 25, new Date(), [variantId]), 0);

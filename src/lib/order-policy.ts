@@ -3,6 +3,7 @@ import { shippingOriginIds } from "./shipping";
 import { checkoutDniSchema } from "./checkout-customer";
 import { addressPartsSchema, addressReviewSchema } from "./delivery-address";
 import { postalCodeSchema } from "./postal-code";
+import { shipmentPreparationSchema } from "./shipment-preparation";
 
 export const orderStatuses = ["AWAITING_SHIPPING", "PENDING", "PAID", "PREPARING", "SHIPPED", "DELIVERED", "CANCELLED", "REVIEW", "EXPIRED"] as const;
 export type OrderState = typeof orderStatuses[number];
@@ -42,6 +43,7 @@ export type CreateOrder = z.infer<typeof createOrderSchema>;
 const commandBase = { orderId: z.string().min(1).max(100), version: z.number().int().min(0), requestKey: z.uuid() };
 const reference = z.string().trim().min(6).max(80).regex(/^[A-Za-z0-9._:-]+$/, "Revisá la referencia de la operación.");
 export const orderCommandSchema = z.discriminatedUnion("action", [
+  z.object({ ...commandBase, action: z.literal("PACK"), preparation: shipmentPreparationSchema }).strict(),
   z.object({ ...commandBase, action: z.literal("REOPEN"), confirmed: z.literal(true, { error: "Confirmá que el cliente quiere retomar la solicitud." }) }).strict(),
   z.object({ ...commandBase, action: z.literal("QUOTE"), shippingCents: money,
     method: z.enum(["LOCAL", "NATIONAL"]), shippingOriginId: z.enum(shippingOriginIds),
@@ -60,6 +62,7 @@ export function reservationExpired(expiresAt: Date | null, now = new Date()) {
   return !!expiresAt && expiresAt.getTime() <= now.getTime();
 }
 export function mayTransition(state: OrderState, action: OrderCommand["action"]) {
+  if (action === "PACK") return state === "AWAITING_SHIPPING";
   if (action === "REOPEN") return state === "EXPIRED";
   if (action === "QUOTE") return state === "AWAITING_SHIPPING";
   if (action === "PAY") return ["PENDING", "EXPIRED", "CANCELLED"].includes(state);

@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import type { Prisma, PrismaClient, OrderStatus } from "@/generated/prisma/client";
 import { mayTransition, reservationExpired, type CreateOrder, type OrderCommand } from "./order-policy";
 import { initialReservationMinutes, paymentReservationMinutes } from "./reservation-config";
+import { readShipmentPreparation } from "./shipment-preparation";
 
 type Tx = Prisma.TransactionClient;
 export class OrderError extends Error {}
@@ -165,7 +166,14 @@ export async function changeManagedOrder(db: PrismaClient, command: OrderCommand
     let note = "";
     const changes: Prisma.OrderUpdateInput = {};
     const approved = order.payments.find((payment) => payment.status === "APPROVED");
-    if (command.action === "REOPEN") {
+    if (command.action === "PACK") {
+      if (order.reservationStatus !== "ACTIVE" || reservationExpired(order.reservationExpiresAt, now))
+        throw new OrderError("La reserva venció. Retomá la solicitud antes de preparar el envío.");
+      changes.deliveryAddress = { ...(order.deliveryAddress as Prisma.JsonObject),
+        postalCode: command.preparation.postalCode, postalCodePending: false, postalCodeReviewed: true,
+        shipmentPreparation: { ...command.preparation, preparedAt: now.toISOString() } };
+      note = `Preparación del envío registrada: ${command.preparation.parcels.length} bulto(s), peso total ${command.preparation.parcels.reduce((sum, parcel) => sum + parcel.weightGrams, 0)} g. No se contrató transporte ni se modificó el importe.`;
+    } else if (command.action === "REOPEN") {
       if (order.payments.length || reservationStatus !== "RELEASED") throw new OrderError("Este pedido tiene pagos o reservas que requieren revisión.");
       await lockInventoryProducts(tx, order.items.map((item) => item.variantId));
       for (const item of [...order.items].sort((a, b) => a.variantId.localeCompare(b.variantId))) {
@@ -180,6 +188,9 @@ export async function changeManagedOrder(db: PrismaClient, command: OrderCommand
       changes.reservationExpiresAt = new Date(now.getTime() + minutes * 60000);
       note = `Solicitud retomada con confirmación del cliente. Precios y stock comprobados; reserva por ${minutes} minutos.`;
     } else if (command.action === "QUOTE") {
+      const preparation = readShipmentPreparation(order.deliveryAddress);
+      if (preparation && (preparation.shippingOriginId !== command.shippingOriginId || preparation.postalCode !== command.postalCode))
+        throw new OrderError("Actualizá la preparación del envío para que coincidan el origen y el código postal antes de confirmar el importe.");
       if (order.reservationStatus !== "ACTIVE" || reservationExpired(order.reservationExpiresAt, now)) throw new OrderError("La reserva venció. Revisá el pedido antes de cotizar el envío.");
       if (order.subtotalCents + command.shippingCents > 999999999) throw new OrderError("Revisá el importe del envío.");
       changes.shippingCents = command.shippingCents; changes.totalCents = order.subtotalCents + command.shippingCents;

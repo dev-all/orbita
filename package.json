@@ -12,6 +12,8 @@
     "lint": "eslint .",
     "typecheck": "prisma generate && next typegen && tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",
+    "shipping:emulate": "tsx scripts/emulate-shipping.ts",
+    "test:admin:http": "tsx scripts/check-admin-http.ts",
     "test:media:db": "node --conditions=react-server --import tsx scripts/check-media-persistence.ts",
     "test:catalog:db": "node --conditions=react-server --import tsx scripts/check-catalog-persistence.ts",
     "test:admin-save:db": "node --conditions=react-server --import tsx scripts/check-admin-save.ts",
