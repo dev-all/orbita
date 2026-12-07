@@ -1,4 +1,5 @@
 "use client";
+import { AdminPackageFields } from "./admin-package-fields";
 import { useCallback, useState, useSyncExternalStore, type FormEvent } from "react";
 import { LoaderCircle, Plus, PackagePlus } from "lucide-react";
 import { useUnsavedForm } from "./unsaved-changes";
@@ -328,15 +329,7 @@ function EditorForm({
       <InstagramField defaultValue={product.instagramUrl} />
       <AdminComplements productId={product.id} products={all} mode={relatedMode} selected={relatedProductIds} disabled={busy}
         onChange={(mode, ids) => { setRelatedMode(mode); setRelatedProductIds(ids); guard.markDirty(); }} />
-      <fieldset className="admin-package" disabled={busy}>
-        <legend>Paquete para envío</legend>
-        <p className="admin-form-hint">Medí el producto embalado. Cero significa pendiente; completalo antes de publicar.</p>
-        <div className="admin-fields">{[
-          ["weightGrams", "Peso embalado (gramos)", product.weightGrams, 1000000],
-          ["widthCm", "Ancho (cm)", product.widthCm, 500], ["heightCm", "Alto (cm)", product.heightCm, 500],
-          ["depthCm", "Largo (cm)", product.depthCm, 500],
-        ].map(([name, label, value, max]) => <label key={String(name)}>{label}<input type="number" name={String(name)} {...feedback.attributes(String(name))} min={0} max={Number(max)} defaultValue={Number(value)} required /></label>)}</div>
-      </fieldset>
+      <AdminPackageFields initial={product} disabled={busy} feedback={feedback} />
       <div className="admin-variants-heading"><h3>Variantes e inventario</h3>
         <button type="button" className="text-button" disabled={busy || variants.length >= 100}
           onClick={() => { guard.markDirty(); setVariants((all) => [...all, { id: `VAR-${crypto.randomUUID()}`, sku: "", active: true,

@@ -4,6 +4,7 @@ import type { Prisma, PrismaClient, OrderStatus } from "@/generated/prisma/clien
 import { mayTransition, reservationExpired, type CreateOrder, type OrderCommand } from "./order-policy";
 import { initialReservationMinutes, paymentReservationMinutes } from "./reservation-config";
 import { readShipmentPreparation } from "./shipment-preparation";
+import { captureProductPackage, currentProductPackage, packageProductSelect, resolveProductPackage, sameParcel } from "./product-package";
 
 type Tx = Prisma.TransactionClient;
 export class OrderError extends Error {}
@@ -122,6 +123,10 @@ export async function createManagedOrder(db: PrismaClient, input: ManagedOrderIn
         ? await tx.customer.upsert({ where: { email: data.customer.email }, update: {}, create: customerData })
         : await tx.customer.create({ data: customerData });
       const id = randomUUID();
+      const productPackageSnapshot = captureProductPackage(data.items.map((item) => {
+        const variant = variants.find((candidate) => candidate.id === item.variantId)!;
+        return { ...item, sku: variant.sku, productName: variant.product.name, variant };
+      }), now);
       const order = await tx.order.create({ data: {
         id, number: `ORB-${now.toISOString().slice(0, 10).replaceAll("-", "")}-${randomUUID().slice(0, 8).toUpperCase()}`,
         channel: source ? "WEB" : "WHATSAPP", currency: "ARS", status: source ? "AWAITING_SHIPPING" : "PENDING", isDemo: data.isDemo,
@@ -130,6 +135,7 @@ export async function createManagedOrder(db: PrismaClient, input: ManagedOrderIn
         customerEmail: data.customer.email, deliveryAddress: {
           ...data.delivery, ...(source ? { shippingConfirmed: false, postalCodeReviewed: false } : {}),
           ...(data.customer.dni ? { recipientDni: data.customer.dni } : {}),
+          ...(productPackageSnapshot ? { productPackageSnapshot } : {}),
         },
         subtotalCents, shippingCents: data.shippingCents, totalCents,
         reservationStatus: "ACTIVE", reservationExpiresAt: new Date(now.getTime() + data.reservationMinutes * 60000),
@@ -169,10 +175,20 @@ export async function changeManagedOrder(db: PrismaClient, command: OrderCommand
     if (command.action === "PACK") {
       if (order.reservationStatus !== "ACTIVE" || reservationExpired(order.reservationExpiresAt, now))
         throw new OrderError("La reserva venció. Retomá la solicitud antes de preparar el envío.");
+      const parcelSource = command.preparation.parcelSource ?? "MANUAL";
+      if (parcelSource !== "MANUAL") {
+        let suggestion = parcelSource === "ORDER_SNAPSHOT" ? resolveProductPackage(order.deliveryAddress, order.items) : null;
+        if (parcelSource === "CURRENT_CATALOG" && order.items.length === 1 && order.items[0].quantity === 1) {
+          const variant = await tx.variant.findUnique({ where: { id: order.items[0].variantId }, select: { product: { select: packageProductSelect } } });
+          suggestion = currentProductPackage([{ ...order.items[0], variant }]);
+        }
+        if (!suggestion || suggestion.source !== parcelSource || command.preparation.parcels.length !== 1 || !sameParcel(command.preparation.parcels[0], suggestion.parcel))
+          throw new OrderError("El paquete del producto cambió o no corresponde a una sola unidad. Actualizá sus datos o elegí ajustar las medidas manualmente.");
+      }
       changes.deliveryAddress = { ...(order.deliveryAddress as Prisma.JsonObject),
         postalCode: command.preparation.postalCode, postalCodePending: false, postalCodeReviewed: true,
-        shipmentPreparation: { ...command.preparation, preparedAt: now.toISOString() } };
-      note = `Preparación del envío registrada: ${command.preparation.parcels.length} bulto(s), peso total ${command.preparation.parcels.reduce((sum, parcel) => sum + parcel.weightGrams, 0)} g. No se contrató transporte ni se modificó el importe.`;
+        shipmentPreparation: { ...command.preparation, parcelSource, preparedAt: now.toISOString() } };
+      note = `Preparación del envío registrada: ${command.preparation.parcels.length} bulto(s), peso total ${command.preparation.parcels.reduce((sum, parcel) => sum + parcel.weightGrams, 0)} g. ${parcelSource === "MANUAL" ? "Medidas ingresadas por el equipo." : "Paquete reutilizado del producto."} No se contrató transporte ni se modificó el importe.`;
     } else if (command.action === "REOPEN") {
       if (order.payments.length || reservationStatus !== "RELEASED") throw new OrderError("Este pedido tiene pagos o reservas que requieren revisión.");
       await lockInventoryProducts(tx, order.items.map((item) => item.variantId));

@@ -1,6 +1,6 @@
 # Órbita — estado y continuidad
 
-Fecha de corte: **5 de diciembre de 2026**, Argentina. Incluye el trabajo local de preparación de envíos; consultar Git para conocer su publicación efectiva.
+Fecha de corte: **7 de diciembre de 2026**, Argentina. Incluye la carga automática de paquetes para una unidad; consultar Git para conocer su publicación efectiva.
 
 Este documento resume las decisiones vigentes. Los apartados antiguos de la guía central y del registro de validaciones conservan el historial; si describen otro comportamiento, tomar como referencia este resumen y el código actual.
 
@@ -10,7 +10,7 @@ Este documento resume las decisiones vigentes. Los apartados antiguos de la guí
 | --- | --- |
 | Repositorio | https://github.com/dev-all/orbita |
 | Rama de trabajo acordada | `main`; remoto `origin` ya configurado |
-| Base funcional previa y continuidad | `cae54e5` — checkout; `c652f5b` — documentación de continuidad. Consultar HEAD y cambios locales para el trabajo posterior |
+| Base local anterior a la automatización del paquete | `27fc53a` — preparación de envíos y pruebas. Consultar HEAD y cambios locales para conocer la publicación de esta etapa |
 | Tienda publicada | https://shop-orbita.vercel.app |
 | Carpeta de la PC de origen | `E:\2026\Ecommerce`; usar la carpeta realmente abierta en la otra PC |
 | Node/npm comprobados en origen | Node `24.20.0`, npm `11.19.0`; mínimo del proyecto: Node `22.12.0` |
@@ -44,7 +44,7 @@ Consultar `git log -1 --oneline` para conocer el commit que incluye la documenta
 | Código postal | Consulta oficial en otra pestaña y opción de dejarlo pendiente; revisión exigida al operador antes de confirmar envío |
 | Pedidos | Solicitudes web y pedidos de WhatsApp, reserva de stock, idempotencia, comprobante privado y operaciones administrativas |
 | Operación | Cotización manual, registro manual de pagos/devoluciones, preparación, despacho, seguimiento, entrega y cancelación |
-| Preparación del envío | Registro privado de origen, CP revisado, bultos, medidas y peso embalado en solicitudes a cotizar; consulta MiCorreo preparada y emulación aislada sin claves |
+| Preparación del envío | Una unidad reutiliza el paquete del producto; copia privada al crear pedidos nuevos, compatibilidad con anteriores, actualización desde producto y conservación de ajustes manuales. Origen y CP revisado siguen bajo control del operador; varios bultos mantienen su armado manual |
 | Infraestructura preparada | Migraciones, Docker/standalone y guía para futuro VPS; Vercel y Neon ya utilizados |
 
 ### Cierre del checkout
@@ -64,7 +64,7 @@ El proceso local `npm run orders:watch` deja de funcionar al apagar la PC. Exist
 ## Qué falta y en qué orden retomar
 
 1. **Accesos Correo solicitados por el titular; pendientes de entrega.** Existe adaptador MiCorreo de token/tarifas a domicilio y emulación aislada sin claves. No hubo consultas reales ni homologación. Completar ambiente, usuario/contraseña de integración y `customerId`; si entregan PAQ.AR, API-Key/acuerdo y protocolo son distintos. No se inspeccionaron secretos de Vercel.
-2. **Paquetes y despacho — implementado para solicitudes a cotizar.** En Pedidos → Preparar envío se registran origen, CP revisado y medidas/peso de cada bulto embalado, conservando importes, stock y plazo. Verificar físicamente estos datos. La consulta automática inicial admite un bulto; varios siguen por el circuito manual.
+2. **Paquetes y despacho — automatizado para una unidad.** En Pedidos → Preparar envío ya se cargan el peso y las medidas del paquete del producto. Los pedidos nuevos conservan su copia original; los anteriores usan el catálogo actual. Actualizar desde el producto trae correcciones recientes; los ajustes guardados se conservan. No se inventa el embalaje de varias unidades. Los límites de MiCorreo generan avisos en catálogo y pedido aun sin claves. Importes, stock y plazo permanecen intactos.
 3. **Cotizador — consulta administrativa preparada.** Consultar tarifa de Correo valida vigencia y muestra el importe para acordarlo manualmente. Sin accesos queda deshabilitado. Falta persistir servicio/evidencia y aplicar una tarifa vigente vinculada a origen, destino y paquete; luego automatizar checkout. Ver [instructivo de integración y emulación](INTEGRACION_CORREO.md).
 4. **Mercado Pago automático.** Implementar creación/conciliación de pagos y webhooks autenticados e idempotentes. `/api/webhooks/mercadopago` todavía responde 503 deliberadamente; el registro del panel no ejecuta cobros.
 5. **Operación de producción.** Comprobar programador de reservas, backups/restauración, monitoreo, facturación, comunicaciones transaccionales y políticas comerciales. Completar/confirmar estos puntos antes de ampliar ventas.
@@ -76,7 +76,14 @@ Texto sugerido para la solicitud:
 
 > Ya tengo cuenta MiCorreo y necesito integrar mi ecommerce Órbita, desarrollado en Next.js, para cotizar envíos por API. Solicito credenciales de QA y producción, documentación vigente e indicaciones para obtener el customerId.
 
-## Verificación actual — 5 de diciembre de 2026
+## Verificación actual — 7 de diciembre de 2026
+
+- `npm test`: 93 aprobadas, con 12 casos nuevos de paquete automático y renderizado; esos 12 se repitieron tras el último ajuste de actualización del formulario y aprobaron.
+- TypeScript, ESLint y build/standalone finales aprobados. El verificador de acceso anónimo HTTP también aprobó ingreso, pedidos protegidos y vuelta a Clerk. No hay migraciones nuevas.
+- Se verificó el pedido existente del SKU MANT.GASA250.NEGRO mediante una consulta de solo lectura: una unidad, sin preparación guardada, con paquete de 500 g y medidas 5 × 140 × 200 cm (alto × ancho × largo). La precarga lo obtiene correctamente y muestra el aviso por el lado de 200 cm. No se modificaron medidas, pedidos ni reservas del negocio.
+- Se amplió la prueba de persistencia con procedencia de medidas, copia histórica, cambios de catálogo y ajuste manual, pero no se ejecutó esa ampliación contra la base compartida. Requiere una base aislada. La interacción autenticada del formulario nuevo y la homologación real de Correo siguen sin acreditarse con estas pruebas.
+
+## Verificación anterior — 5 de diciembre de 2026
 
 - `npm test`: 81 pruebas aprobadas. Tras el ajuste de compatibilidad con la preparación guardada se repitieron las 12 pruebas de envíos, aprobadas.
 - TypeScript y ESLint aprobados. `npm run build` aprobado con las fuentes finales; genera también el paquete standalone con recursos estáticos.

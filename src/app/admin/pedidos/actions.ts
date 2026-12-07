@@ -10,9 +10,27 @@ import { readShipmentPreparation } from "@/lib/shipment-preparation";
 import { miCorreoConfig } from "@/lib/micorreo-config";
 import { quoteMiCorreo, ShippingQuoteError } from "@/lib/micorreo";
 import { reservationExpired } from "@/lib/order-policy";
+import { currentProductPackage, packageProductSelect } from "@/lib/product-package";
 
 const quoteRequests = new Map<string, number>();
 const quoteInput = z.object({ orderId: z.string().min(1).max(100), version: z.number().int().min(0) }).strict();
+
+export async function refreshProductPackageAction(input: unknown) {
+  try {
+    await allowed();
+    const parsed = quoteInput.safeParse(input);
+    if (!parsed.success) throw new OrderError("Actualizá el pedido antes de consultar el paquete.");
+    const order = await getDb().order.findUnique({ where: { id: parsed.data.orderId },
+      include: { items: { include: { variant: { select: { product: { select: packageProductSelect } } } } } } });
+    if (!order?.createdBy || order.version !== parsed.data.version || order.status !== "AWAITING_SHIPPING" || order.reservationStatus !== "ACTIVE" || reservationExpired(order.reservationExpiresAt))
+      throw new OrderError("El pedido cambió o su reserva venció. Actualizalo antes de revisar el paquete.");
+    const suggestion = currentProductPackage(order.items);
+    if (!suggestion) throw new OrderError("Completá el paquete del producto. La carga automática requiere una sola unidad y peso y medidas válidos.");
+    return { ok: true as const, suggestion };
+  } catch (error) {
+    return { ok: false as const, message: error instanceof OrderError ? error.message : "No pudimos consultar el paquete del producto. Revisá la conexión y volvé a intentar." };
+  }
+}
 
 export async function quoteShipmentAction(input: unknown) {
   try {

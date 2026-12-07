@@ -1,6 +1,6 @@
 # Cómo probar la preparación de envíos y el acceso administrativo
 
-Actualizado el **5 de diciembre de 2026**. Este instructivo cubre lo implementado: preparación de bultos, cotización manual, adaptador MiCorreo, emulación sin claves y comprobación del acceso local.
+Actualizado el **7 de diciembre de 2026**. Este instructivo cubre lo implementado: carga automática del bulto para una unidad, preparación manual de varios, cotización manual, adaptador MiCorreo, emulación sin claves y comprobación del acceso local.
 
 **Para empezar hoy:** ejecutá las pruebas automáticas de los apartados 2 y 3. Para guardar datos desde la web, continuá con el apartado 4 usando una base de pruebas separada. Las cotizaciones comerciales de Correo siguen pendientes de accesos y homologación.
 
@@ -65,17 +65,17 @@ Ejecutá los comandos uno por uno. Si alguno falla, revisá su resultado antes d
 npm test
 ```
 
-**Resultado esperado:** `fail 0`; en el cierre de esta entrega fueron 81 pruebas aprobadas. El número puede aumentar con cambios posteriores. Algunas pruebas provocan errores controlados y pueden imprimir mensajes de conexión; el resultado final indica si aprobaron.
+**Resultado esperado:** `fail 0`; al incorporar la carga automática del bulto fueron 93 pruebas aprobadas. El número puede aumentar con cambios posteriores. Algunas pruebas provocan errores controlados y pueden imprimir mensajes de conexión; el resultado final indica si aprobaron.
 
 Incluye validaciones de clientes, checkout, reservas, reglas de pedidos, preparación de bultos y contrato MiCorreo.
 
 Para ejecutar únicamente las pruebas de envíos:
 
 ```powershell
-npx tsx --test tests/micorreo.test.ts tests/shipment-preparation.test.ts
+npx tsx --test tests/micorreo.test.ts tests/shipment-preparation.test.ts tests/product-package.test.ts tests/product-package-fields.test.ts
 ```
 
-**Resultado esperado en esta versión:** 12 aprobadas, ninguna fallida. Comprueban paquetes, límites, códigos postales, separación QA/producción, respuestas inválidas, importes, vencimientos y timeout del proveedor.
+**Resultado esperado en esta versión:** 24 aprobadas, ninguna fallida. Comprueban copia del paquete, conservación de ajustes manuales, pedidos anteriores, cantidades múltiples, límites, códigos postales, separación QA/producción, respuestas inválidas, importes, vencimientos y timeout del proveedor. Las pruebas de formulario verifican el renderizado inicial; no reemplazan el recorrido interactivo en un navegador.
 
 ### B. Emular una cotización sin credenciales
 
@@ -179,14 +179,18 @@ La dirección de ejemplo no se usa para una entrega real. Georef es opcional; po
 1. En el pedido, elegí **Preparar envío**.
 2. Seleccioná San Miguel o Ciudad de Buenos Aires como origen.
 3. Completá/revisá el CP y marcá su confirmación.
-4. Registrá un bulto. Para la prueba aislada se pueden usar **900 g, alto 15 cm, ancho 20 cm y largo 30 cm**. En operación comercial deben ser las mediciones reales del paquete cerrado, con su protección.
+4. Al llevar una sola unidad, el bulto debe aparecer completo con los datos de **Paquete para envío** del producto. Anotá esas medidas antes del ejercicio y comparalas: `Largo` del producto se copia a `Largo` del bulto. En un pedido nuevo se usan los valores capturados al comprar; un pedido anterior sin copia utiliza el catálogo actual. En operación comercial deben ser las medidas reales del paquete cerrado.
 5. Agregá una nota de embalaje de prueba si querés comprobar su persistencia.
-6. Marcá la confirmación de peso y medidas.
+6. Revisá **Confirmo que estos datos corresponden al paquete del envío**. Una copia automática dentro de límites viene aceptada; si modificás una medida, agregás bultos o el paquete supera el límite, confirmala explícitamente.
 7. Pulsá **Confirmar operación**.
 
 **Resultado esperado:** aparece **Envío preparado**, con origen, CP, bulto, nota y fecha. El historial agrega la preparación. El estado sigue en **Envío a cotizar** y se conservan el importe, la reserva y su vencimiento.
 
-Recargá el panel y comprobá que los datos sigan guardados. Abrí nuevamente Preparar envío: los campos deben recuperar los valores. Los checks de revisión se vuelven a confirmar al guardar.
+Recargá el panel y comprobá que los datos sigan guardados. Abrí nuevamente Preparar envío: deben prevalecer los valores guardados para ese pedido. La revisión postal se confirma de nuevo; la aceptación del paquete guardado se conserva hasta editar sus medidas.
+
+Para verificar una corrección del catálogo en el entorno aislado, cambiá una medida del producto después de crear la solicitud. La copia original del pedido nuevo debe mantenerse. Pulsá **Actualizar desde el producto** dentro de Preparar envío: debe traer los valores nuevos sin cambiar origen, CP ni notas; recién se aplican al pedido al guardar. Si modificás manualmente el bulto y guardás, al reabrir deben mantenerse tus ajustes, aunque exista una propuesta del producto.
+
+Probá también un pedido con dos unidades: no debe inventar un paquete único a partir de las medidas de una unidad. Si un paquete tiene un lado de 200 cm, debe precargarse con el aviso del límite de MiCorreo y sin aceptación automática.
 
 ### D. Probar validaciones y varios bultos
 
@@ -198,12 +202,12 @@ Probá estos casos en el pedido de prueba, corrigiendo el formulario entre inten
 | No confirmar revisión postal | Error; no se guarda |
 | Peso vacío, `0`, negativo o fraccionario | Error; requiere gramos enteros positivos |
 | Una medida vacía, `0`, negativa o fraccionaria | Error; requiere centímetros enteros positivos |
-| No confirmar peso y medidas | Error; no se guarda |
+| Desmarcar la aceptación del paquete | Error; no se guarda |
 | Agregar un segundo bulto y completar todos sus campos | Se guardan ambos bultos |
 | Quitar el primer bulto de varios antes de guardar | Se conservan los valores de los restantes y se renumeran |
 | Llegar a diez bultos | Ya no aparece la opción de agregar otro |
 
-El registro interno admite pesos de 1 a 99999 g y lados de 1 a 999 cm. Estos límites no acreditan aceptación de Correo. El adaptador MiCorreo aplica otros límites: un bulto, hasta 25000 g y 150 cm por lado. Esos rechazos se prueban sin claves en el apartado 2; con la integración deshabilitada, el panel muestra primero el aviso de servicio no habilitado.
+El registro interno admite pesos de 1 a 99999 g y lados de 1 a 999 cm. Estos límites no acreditan aceptación de Correo. El adaptador MiCorreo aplica otros límites: un bulto, hasta 25000 g y 150 cm por lado. Los avisos se muestran en producto/pedido sin necesitar claves. Al consultar con la integración deshabilitada, el panel informa primero que el servicio todavía no está habilitado.
 
 Después de un intento inválido, recargá cuando hayas descartado los cambios pendientes: debe conservarse la última preparación válida, sin un nuevo evento por el intento rechazado.
 

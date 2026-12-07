@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { shipmentPreparationSchema, type ShipmentPreparation } from "./shipment-preparation";
 import { shippingOrigins } from "./shipping";
+import { miCorreoPackageLimits, miCorreoPackageNotice } from "./shipping-package-policy";
 
 export class ShippingQuoteError extends Error {
   constructor(public readonly code: "DISABLED" | "INPUT" | "AUTH" | "LIMIT" | "UNAVAILABLE" | "RESPONSE" | "EXPIRED", message: string) {
@@ -27,8 +28,8 @@ const hosts = {
   qa: "https://apitest.correoargentino.com.ar/micorreo/v1",
   production: "https://api.correoargentino.com.ar/micorreo/v1",
 } as const;
-const dimensionsSchema = z.object({ weight: z.number().int().min(1).max(25000),
-  height: z.number().int().min(1).max(150), width: z.number().int().min(1).max(150), length: z.number().int().min(1).max(150) });
+const dimensionsSchema = z.object({ weight: z.number().int().min(1).max(miCorreoPackageLimits.weightGrams),
+  height: z.number().int().min(1).max(miCorreoPackageLimits.sideCm), width: z.number().int().min(1).max(miCorreoPackageLimits.sideCm), length: z.number().int().min(1).max(miCorreoPackageLimits.sideCm) });
 const ratePreparationSchema = shipmentPreparationSchema.extend({ preparedAt: z.iso.datetime().optional() });
 const tokenSchema = z.object({ token: z.string().min(1).max(16384) });
 const responseSchema = z.object({ customerId: z.string(), validTo: z.iso.datetime({ offset: true }),
@@ -46,7 +47,8 @@ export function ratePriceToCents(price: number) {
 export function buildMiCorreoRateRequest(preparation: ShipmentPreparation, customerId: string) {
   const parsed = ratePreparationSchema.safeParse(preparation);
   if (!parsed.success) throw new ShippingQuoteError("INPUT", "Revisá el origen, el código postal y los bultos antes de cotizar.");
-  if (parsed.data.parcels.length !== 1) throw new ShippingQuoteError("INPUT", "La consulta automática admite un bulto. Para varios bultos, cotizá el envío manualmente.");
+  const packageNotice = miCorreoPackageNotice(parsed.data.parcels);
+  if (packageNotice) throw new ShippingQuoteError("INPUT", packageNotice);
   if (!customerId.trim()) throw new ShippingQuoteError("INPUT", "Falta habilitar la cuenta de envíos.");
   const parcel = parsed.data.parcels[0];
   const dimensions = dimensionsSchema.safeParse({ weight: parcel.weightGrams, height: parcel.heightCm, width: parcel.widthCm, length: parcel.lengthCm });

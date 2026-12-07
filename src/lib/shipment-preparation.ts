@@ -10,12 +10,13 @@ export const parcelSchema = z.object({
   lengthCm: z.number().int().min(1).max(999),
 }).strict();
 export const shipmentPreparationSchema = z.object({
+  parcelSource: z.enum(["MANUAL", "ORDER_SNAPSHOT", "CURRENT_CATALOG"]).optional(),
   shippingOriginId: z.enum(shippingOriginIds),
   postalCode: postalCodeSchema,
   postalCodeReviewed: z.literal(true, { error: "Revisá el código postal con el domicilio de entrega." }),
   parcels: z.array(parcelSchema).min(1).max(10),
   notes: z.string().trim().max(500),
-  measurementsConfirmed: z.literal(true, { error: "Confirmá el peso y las medidas incluyendo el embalaje." }),
+  measurementsConfirmed: z.literal(true, { error: "Confirmá los datos del paquete, incluyendo el embalaje." }),
 }).strict();
 export type ShipmentPreparation = z.infer<typeof shipmentPreparationSchema>;
 export type Parcel = z.infer<typeof parcelSchema>;

@@ -35,7 +35,8 @@ test("solicitud pública rechaza precio, identidad, envío y variantes duplicada
   assert.deepEqual(storeOrderSchema.parse(parsed), parsed);
   for (const extra of [{ shippingCents: 0 }, { actorId: "admin" }, { accessToken: "corto" },
     { items: [{ variantId: "fixture", quantity: 21 }] }, { items: [...input.items, ...input.items] },
-    { items: [{ ...input.items[0], unitPriceCents: 1 }] }]) assert.equal(storeOrderSchema.safeParse({ ...input, ...extra }).success, false);
+    { items: [{ ...input.items[0], unitPriceCents: 1 }] },
+    { delivery: { ...input.delivery, productPackageSnapshot: { parcel: { weightGrams: 1 } } } }]) assert.equal(storeOrderSchema.safeParse({ ...input, ...extra }).success, false);
 });
 test("lector JSON limita bytes incluso sin Content-Length y rechaza JSON inválido", async () => {
   assert.deepEqual(await readRequestJson(new Request("https://example.com", { method: "POST", body: '{"a":1}' })), { a: 1 });

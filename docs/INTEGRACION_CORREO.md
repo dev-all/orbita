@@ -1,6 +1,6 @@
 # Preparación de envíos e integración con Correo Argentino
 
-Actualizado el **5 de diciembre de 2026**. El titular solicitó la integración; las credenciales están pendientes. No se consultaron tarifas reales ni se dieron de alta envíos mediante API.
+Actualizado el **7 de diciembre de 2026**. El titular solicitó la integración; las credenciales están pendientes. No se consultaron tarifas reales ni se dieron de alta envíos mediante API.
 
 Para ejecutar las verificaciones y el recorrido manual, seguir [Cómo probar envíos y acceso administrativo](PRUEBAS_ENVIOS_Y_ACCESO.md).
 
@@ -10,13 +10,21 @@ En **Administración → Pedidos**, abrir una solicitud **Envío a cotizar** con
 
 1. Elegir **Preparar envío** y el origen que realmente atenderá el pedido: San Miguel, CP 1663, o CABA, CP 1104.
 2. Revisar el código postal con el domicilio. Se conserva el CPA completo; el cotizador utiliza sus cuatro números.
-3. Registrar cada bulto cerrado: peso en **gramos** y alto/ancho/largo en **centímetros enteros**, incluyendo caja y protección. Las medidas de los artículos no reemplazan las del paquete.
-4. Confirmar las mediciones y guardar. Se admiten hasta diez bultos para organizar el despacho; esto no garantiza aceptación del transportista.
+3. Si el pedido tiene **una única unidad**, el peso y las medidas se completan desde **Paquete para envío** del producto. Los pedidos nuevos conservan una copia de esos datos al crearse; para pedidos anteriores se consulta el catálogo actual. Una preparación ya guardada conserva sus ajustes. **Actualizar desde el producto** permite traer una corrección reciente sin volver a escribir los números.
+4. Revisar los datos y guardar. Al editar una medida o agregar otro bulto se pasa a armado manual y se pide confirmar nuevamente. Para una copia automática dentro de los límites del cotizador, esa aceptación viene seleccionada; un paquete fuera de límites se muestra con aviso y requiere aceptación explícita. Se admiten hasta diez bultos para organizar el despacho; esto no garantiza aceptación del transportista.
 5. Usar **Consultar tarifa de Correo** cuando esté habilitada la integración. Mientras tanto, consultar en el portal y cargar el importe acordado en **Confirmar envío**.
 
 Guardar no contrata transporte ni registra pagos. Conserva el vencimiento, los importes y las unidades reservadas. La operación controla versión e idempotencia, bloquea el pedido y registra un evento. Conserva los datos del destinatario. Se guarda en el JSON privado del domicilio, sin migraciones nuevas y fuera del comprobante público.
 
 Solo puede editarse antes de confirmar el envío. Si cambia origen o CP respecto de la preparación, actualizarla antes de confirmar el importe. La consulta muestra tarifas a domicilio y su vencimiento; **no aplica automáticamente el importe al pedido**. El operador lo acuerda y confirma por el circuito manual vigente.
+
+### Alcance de la carga automática
+
+Una unidad significa una línea con cantidad 1; un juego vendido como una unidad también usa su paquete de venta. No se suman lados ni se multiplican dimensiones para varias unidades o productos: su embalaje se registra según el bulto final. Si faltan peso o medidas válidos, se conserva el armado manual.
+
+La procedencia queda registrada en la preparación. El servidor comprueba que una copia automática corresponda al artículo y a sus medidas; si el catálogo cambia mientras se completa el formulario, exige actualizar o elegir un ajuste manual. No se modifican importes, stock ni plazos por cargar un paquete. Los datos nuevos se guardan en el JSON privado existente; no requieren migraciones.
+
+Las medidas son del paquete exterior cerrado. Por ejemplo, un dato de **140 × 200 cm** se conserva como fue cargado, pero activa un aviso porque supera los 150 cm por lado que admite el cotizador implementado. Para un mantel se debe medir su presentación embalada; la app no inventa las dimensiones del doblado. El aviso aparece tanto en el editor del producto como en el pedido, incluso con Correo deshabilitado.
 
 ## MiCorreo y PAQ.AR son APIs diferentes
 

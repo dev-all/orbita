@@ -1,5 +1,17 @@
 # Estado técnico y validaciones
 
+## Paquete automático para una unidad — 7 de diciembre de 2026
+
+Se conectaron las medidas de Paquete para envío del producto con la preparación del pedido. Una línea con cantidad 1 permite precargar gramos, alto, ancho y largo; varias unidades o artículos mantienen armado manual. Los pedidos nuevos capturan una copia privada dentro del JSON de entrega existente; los anteriores utilizan el catálogo actual. Una preparación guardada prevalece sobre la propuesta automática. Actualizar desde el producto consulta datos recientes sin escribir en el pedido hasta confirmar la operación. El servidor comprueba procedencia, SKU/variante, cantidad y medidas para aceptar una copia automática; una diferencia exige actualizar o usar ajuste manual.
+
+`npm test`: 93 aprobadas, incluidas 12 nuevas pruebas de reglas y renderizado. Verifican conservación de la copia al cambiar catálogo, pedidos anteriores, varias unidades, paquete incompleto/ajeno, prevalencia de ajustes manuales y el ejemplo de 140 × 200 cm sin inventar un embalaje menor. TypeScript y ESLint aprobaron. `npm run build` aprobó compilación, tipos, rutas y standalone con las fuentes finales. No se agregaron migraciones ni dependencias.
+
+Se hizo una consulta de solo lectura al pedido pendiente del SKU MANT.GASA250.NEGRO: una unidad, sin preparación guardada, con propuesta actual de 500 g, alto 5, ancho 140 y largo 200 cm. Se verificó que el nuevo resolvedor obtiene esa propuesta para el pedido existente. No se imprimieron datos de clientes ni se alteraron artículos, pedidos o reservas. El lado de 200 cm activa el aviso compartido de límites tanto en editor de producto como en preparación; la app conserva el valor hasta que el operador corrija o confirme su paquete.
+
+El verificador `test:store:db` se amplió para comprobar la captura al crear una solicitud de una unidad, conservación tras editar catálogo, rechazo de una copia adulterada o desactualizada, actualización desde catálogo, ajuste manual y exclusión del paquete del comprobante. Esa ampliación no se ejecutó sobre el destino compartido del negocio; requiere una base de pruebas aislada. Las pruebas de renderizado no acreditan el recorrido interactivo autenticado en navegador. El acceso real de MiCorreo continúa pendiente de claves/homologación.
+
+`npm run test:admin:http` aprobó sobre el primer build de esta etapa: ingreso anónimo 200 (1050 ms), pedidos protegidos 200 (1691 ms), redirecciones correctas y vuelta anónima a Clerk (2357 ms). Después se protegió la actualización del paquete para que una respuesta tardía no deje un indicador de cambios pendientes al abandonar el formulario; se repitieron sus 12 pruebas específicas, lint del componente y build final, aprobados. Los procesos del verificador se detuvieron al terminar.
+
 ## Timeout administrativo local — diagnóstico cerrado, 5 de diciembre de 2026
 
 La prueba anterior arrancaba el standalone con `HOSTNAME=127.0.0.1`. Se reprodujo el timeout tanto sin encabezados de navegación como después de la verificación anónima de Clerk; por eso no bastaba con recibir un 307 inicial. El backend de Clerk resolvía por separado la autenticación anónima en milisegundos y la solicitud a su servicio respondió 200. No hubo evidencia de bloqueo por consultas de pedidos ni por la integración de envíos.

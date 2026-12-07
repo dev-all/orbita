@@ -4,6 +4,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { adminAccess } from "@/lib/admin-access";
 import { getDb } from "@/lib/db";
 import { readShipmentPreparation } from "@/lib/shipment-preparation";
+import { packageProductSelect, resolveProductPackage } from "@/lib/product-package";
 import { orderStatuses } from "@/lib/order-policy";
 import type { OrderDetail, OrderSummary } from "@/lib/order-view";
 import { OrdersWorkspace } from "@/components/orders-workspace";
@@ -46,7 +47,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
   }));
   const selectedId = text("pedido") || orders[0]?.id;
   const selected = selectedId ? await db.order.findFirst({ where: { id: selectedId, isDemo: demo },
-    include: { customer: true, items: { orderBy: { sku: "asc" } }, payments: true, events: { orderBy: { createdAt: "desc" }, take: 100 } } }) : null;
+    include: { customer: true, items: { orderBy: { sku: "asc" }, include: { variant: { select: { product: { select: packageProductSelect } } } } }, payments: true, events: { orderBy: { createdAt: "desc" }, take: 100 } } }) : null;
   const detail: OrderDetail | null = selected ? {
     id: selected.id, number: selected.number, status: selected.status, customerName: selected.customerName ?? selected.customer.name,
     customerPhone: selected.customerPhone ?? selected.customer.phone ?? "Sin teléfono", customerEmail: selected.customerEmail,
@@ -57,6 +58,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
     shippingQuoted: selected.shippingQuoted, channel: selected.channel,
     delivery: selected.deliveryAddress as OrderDetail["delivery"],
     shipmentPreparation: readShipmentPreparation(selected.deliveryAddress),
+    packageSuggestion: resolveProductPackage(selected.deliveryAddress, selected.items),
     items: selected.items.map(({ id, productName, sku, color, variantLabel, quantity, unitPriceCents, leadDays }) => ({ id, productName, sku, color, variantLabel, quantity, unitPriceCents, leadDays })),
     payments: selected.payments.map((payment) => ({ provider: payment.provider, reference: payment.externalId, status: payment.status, amountCents: payment.amountCents })),
     events: selected.events.map((event) => ({ id: event.id, action: event.action, toStatus: event.toStatus, note: event.note, createdAt: event.createdAt.toISOString(), system: event.actorId.startsWith("SYSTEM:") })),

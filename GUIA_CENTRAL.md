@@ -1,6 +1,6 @@
 # Guía central de la tienda y plan de lanzamiento
 
-Actualización de continuidad: **5 de diciembre de 2026**. Consultar primero [Estado actual y próximos pasos](docs/ESTADO_ACTUAL.md) y [Preparación e integración con Correo](docs/INTEGRACION_CORREO.md). El titular solicitó los accesos; se prepararon registro de bultos, consulta MiCorreo y emulación sin claves. La conexión real sigue pendiente de homologación. Las secciones de planificación inicial y las actualizaciones siguientes conservan el historial; las decisiones posteriores reemplazan a las anteriores.
+Actualización de continuidad: **7 de diciembre de 2026**. Consultar primero [Estado actual y próximos pasos](docs/ESTADO_ACTUAL.md) y [Preparación e integración con Correo](docs/INTEGRACION_CORREO.md). Los pedidos de una unidad reutilizan automáticamente el paquete del producto; varios conservan el armado según su embalaje final. El titular solicitó los accesos; la conexión real de Correo sigue pendiente de homologación. Las secciones de planificación inicial y las actualizaciones siguientes conservan el historial; las decisiones posteriores reemplazan a las anteriores.
 
 Para validar esta entrega, seguir [Cómo probar envíos y acceso administrativo](docs/PRUEBAS_ENVIOS_Y_ACCESO.md): comandos, resultados esperados y recorrido manual en una base de pruebas.
 

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
 import { Plus, RefreshCw, Clock, Package, TriangleAlert, Receipt, X, LoaderCircle, Copy, Check } from "lucide-react";
-import { createOrderAction, changeOrderAction, expireOrdersAction } from "@/app/admin/pedidos/actions";
+import { createOrderAction, changeOrderAction, expireOrdersAction, refreshProductPackageAction } from "@/app/admin/pedidos/actions";
 import { createOrderSchema, orderCommandSchema, orderLabels, orderStatuses, mayTransition, type OrderCommand } from "@/lib/order-policy";
 import { orderDate, orderMoney, type OrderSummary, type OrderDetail, type OrderVariantOption } from "@/lib/order-view";
 import { priceToCents } from "@/lib/admin-schema";
@@ -14,6 +14,7 @@ import { useFormFeedback } from "./form-feedback";
 import { Notification, type Notice } from "./notification";
 import { ShipmentFields } from "./shipment-fields";
 import { ShipmentQuote } from "./shipment-quote";
+import { miCorreoPackageNotice } from "@/lib/shipping-package-policy";
 
 const subscribe = () => () => {};
 const useReady = () => useSyncExternalStore(subscribe, () => true, () => false);
@@ -179,6 +180,7 @@ const actionLabels: Record<OrderCommand["action"], string> = {
   CANCEL: "Cancelar pedido", REASSIGN: "Asignar stock y confirmar", REFUND: "Registrar devolución verificada",
 };
 function OrderInformation({ order, notify }: { order: OrderDetail; notify: (notice: Notice | null) => void }) {
+  const [packageRefreshing, setPackageRefreshing] = useState(false);
   const [action, setAction] = useState<OrderCommand["action"] | null>(null);
   const [commandKey, setCommandKey] = useState("");
   const [busy, setBusy] = useState(false);
@@ -189,12 +191,13 @@ function OrderInformation({ order, notify }: { order: OrderDetail; notify: (noti
   const actions = (Object.keys(actionLabels) as OrderCommand["action"][]).filter((candidate) => mayTransition(order.status, candidate) &&
     (candidate !== "REFUND" || order.refundPending) && (candidate !== "REOPEN" || !order.payments.length) && (candidate !== "PAY" || order.shippingQuoted));
   async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); if (!ready || busy || !action) return;
+    event.preventDefault(); if (!ready || busy || packageRefreshing || !action) return;
     feedback.clear(); const element = event.currentTarget; const form = new FormData(element);
     const common = { orderId: order.id, version: order.version, requestKey: commandKey, action };
     const data = action === "PAY" || action === "REFUND" ? { ...common, reference: form.get("reference"), amountCents: priceToCents(String(form.get("amount"))), verified: form.has("verified") }
       : action === "QUOTE" ? { ...common, shippingCents: priceToCents(String(form.get("shipping"))), method: form.get("method"), shippingOriginId: form.get("shippingOriginId"), postalCode: form.get("postalCode"), postalCodeReviewed: form.has("postalCodeReviewed"), confirmed: form.has("confirmed") }
       : action === "PACK" ? { ...common, preparation: {
+        parcelSource: form.get("parcelSource") ?? "MANUAL",
         shippingOriginId: form.get("shippingOriginId"), postalCode: form.get("postalCode"), postalCodeReviewed: form.has("postalCodeReviewed"),
         parcels: Array.from({ length: Math.min(10, Number(form.get("parcelCount"))) }, (_, index) => Object.fromEntries(
           ["weightGrams", "heightCm", "widthCm", "lengthCm"].map((key) => [key, Number(form.get(`parcel-${index}-${key}`))]))),
@@ -238,15 +241,22 @@ function OrderInformation({ order, notify }: { order: OrderDetail; notify: (noti
       <p>{shippingOriginName(order.shipmentPreparation.shippingOriginId)} → CP {order.shipmentPreparation.postalCode}</p>
       <ul>{order.shipmentPreparation.parcels.map((parcel, index) => <li key={index}>Bulto {index + 1}: {parcel.weightGrams} g · {parcel.heightCm} × {parcel.widthCm} × {parcel.lengthCm} cm (alto × ancho × largo)</li>)}</ul>
       {order.shipmentPreparation.notes && <p>{order.shipmentPreparation.notes}</p>}
-      <small>Medidas verificadas el {orderDate(order.shipmentPreparation.preparedAt)}.</small>
+      <small>Preparación guardada el {orderDate(order.shipmentPreparation.preparedAt)} · {order.shipmentPreparation.parcelSource && order.shipmentPreparation.parcelSource !== "MANUAL" ? "Paquete del producto" : "Medidas del equipo"}.</small>
+      {miCorreoPackageNotice(order.shipmentPreparation.parcels) && <p className="order-warning">{miCorreoPackageNotice(order.shipmentPreparation.parcels)}</p>}
       {order.managed && order.status === "AWAITING_SHIPPING" && !action && <ShipmentQuote orderId={order.id} version={order.version} />}
+    </section>}
+    {!order.shipmentPreparation && order.packageSuggestion && order.status === "AWAITING_SHIPPING" && <section className="shipment-summary">
+      <h3>Bulto completado desde el producto</h3>
+      <p>{order.packageSuggestion.parcel.weightGrams} g · {order.packageSuggestion.parcel.heightCm} × {order.packageSuggestion.parcel.widthCm} × {order.packageSuggestion.parcel.lengthCm} cm (alto × ancho × largo).</p>
+      <p>Una unidad · {order.packageSuggestion.sku}. En Preparar envío ya encontrarás estos datos cargados.</p>
+      {miCorreoPackageNotice([order.packageSuggestion.parcel]) && <p className="order-warning">{miCorreoPackageNotice([order.packageSuggestion.parcel])}</p>}
     </section>}
     <section className="order-operations"><h3>Próxima acción</h3>
       {!order.managed ? <p>Esta muestra es de solo lectura. Creá un pedido de prueba nuevo para comprobar reservas y estados.</p> : <>
         {!action && <div className="order-action-buttons">{actions.map((candidate) => <button key={candidate} type="button" className={candidate === "CANCEL" ? "order-danger-button" : "button"} onClick={() => { feedback.clear(); setCommandKey(crypto.randomUUID()); setAction(candidate); }}>{actionLabels[candidate]}</button>)}
           {!actions.length && <p>El pedido completó este circuito. Los cambios posteriores al despacho requieren gestionar una devolución.</p>}</div>}
         {action && <form method="post" className="order-command-form" noValidate onChangeCapture={guard.markDirty} onSubmit={submit} aria-busy={busy}><h4>{actionLabels[action]}</h4>{feedback.summary}<fieldset disabled={busy}>
-          {action === "PACK" && <ShipmentFields order={order} feedback={feedback} markDirty={guard.markDirty} />}
+          {action === "PACK" && <ShipmentFields order={order} feedback={feedback} markDirty={guard.markDirty} refreshPackage={refreshProductPackageAction} onRefreshingChange={setPackageRefreshing} />}
           {(action === "PAY" || action === "REFUND") && <><p>Importe total del pedido: <strong>{orderMoney(order.totalCents)}</strong>. Este registro no opera sobre Mercado Pago.</p>
             <label>Referencia de la operación<input name="reference" {...feedback.attributes("reference")} required minLength={6} maxLength={80} autoComplete="off" /></label>
             <label>Importe {action === "PAY" ? "acreditado" : "devuelto"} (ARS)<input name="amount" {...feedback.attributes("amount")} required inputMode="decimal" pattern="[0-9]+([.,][0-9]{1,2})?" /></label>
@@ -264,7 +274,7 @@ function OrderInformation({ order, notify }: { order: OrderDetail; notify: (noti
           {action === "REASSIGN" && <p>Se comprobará el stock disponible y se descontarán las unidades para atender este pago tardío. Si falta algún artículo, la operación completa se rechazará.</p>}
           {action === "PREPARE" && <p>Confirmá que el pedido entra en preparación. El pago y la salida de stock ya quedaron registrados.</p>}
           {action === "DELIVER" && <p>Confirmá que el cliente recibió el pedido.</p>}
-          <div className="admin-form-actions"><button className="button" disabled={!ready || busy}>{busy ? <LoaderCircle size={17} className="admin-save-spinner" aria-hidden="true" /> : <Check size={17} aria-hidden="true" />}{busy ? "Guardando…" : "Confirmar operación"}</button><button type="button" className="text-button" disabled={busy} onClick={() => guard.navigate(() => setAction(null))}>Volver</button></div>
+          <div className="admin-form-actions"><button className="button" disabled={!ready || busy || packageRefreshing}>{busy ? <LoaderCircle size={17} className="admin-save-spinner" aria-hidden="true" /> : <Check size={17} aria-hidden="true" />}{busy ? "Guardando…" : "Confirmar operación"}</button><button type="button" className="text-button" disabled={busy || packageRefreshing} onClick={() => guard.navigate(() => setAction(null))}>Volver</button></div>
         </fieldset></form>}
       </>}
     </section>
