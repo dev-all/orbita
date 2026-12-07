@@ -3,7 +3,9 @@ import { createHash, randomUUID } from "node:crypto";
 import type { Prisma, PrismaClient, OrderStatus } from "@/generated/prisma/client";
 import { mayTransition, reservationExpired, type CreateOrder, type OrderCommand } from "./order-policy";
 import { initialReservationMinutes, paymentReservationMinutes } from "./reservation-config";
-import { readShipmentPreparation } from "./shipment-preparation";
+import { readShipmentPreparation, type ShipmentPreparation } from "./shipment-preparation";
+import { serviceCarrier } from "./order-logistics";
+import { miCorreoPackageNotice } from "./shipping-package-policy";
 import { captureProductPackage, currentProductPackage, packageProductSelect, resolveProductPackage, sameParcel } from "./product-package";
 
 type Tx = Prisma.TransactionClient;
@@ -11,6 +13,20 @@ export class OrderError extends Error {}
 const hash = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const include = { items: true, payments: true } as const;
 type ManagedOrder = Prisma.OrderGetPayload<{ include: typeof include }>;
+
+async function checkedPreparation(tx: Tx, order: ManagedOrder, preparation: ShipmentPreparation) {
+  const parcelSource = preparation.parcelSource ?? "MANUAL";
+  if (parcelSource !== "MANUAL") {
+    let suggestion = parcelSource === "ORDER_SNAPSHOT" ? resolveProductPackage(order.deliveryAddress, order.items) : null;
+    if (parcelSource === "CURRENT_CATALOG" && order.items.length === 1 && order.items[0].quantity === 1) {
+      const variant = await tx.variant.findUnique({ where: { id: order.items[0].variantId }, select: { product: { select: packageProductSelect } } });
+      suggestion = currentProductPackage([{ ...order.items[0], variant }]);
+    }
+    if (!suggestion || suggestion.source !== parcelSource || preparation.parcels.length !== 1 || !sameParcel(preparation.parcels[0], suggestion.parcel))
+      throw new OrderError("El paquete del producto cambió o no corresponde a una sola unidad. Actualizá sus datos o elegí ajustar las medidas manualmente.");
+  }
+  return { ...preparation, parcelSource };
+}
 
 async function lockInventoryProducts(tx: Tx, variantIds: string[]) {
   const variants = await tx.variant.findMany({ where: { id: { in: variantIds } }, select: { productId: true } });
@@ -134,6 +150,7 @@ export async function createManagedOrder(db: PrismaClient, input: ManagedOrderIn
         customerId: customer.id, customerName: data.customer.name, customerPhone: data.customer.phone,
         customerEmail: data.customer.email, deliveryAddress: {
           ...data.delivery, ...(source ? { shippingConfirmed: false, postalCodeReviewed: false } : {}),
+          ...(!source && data.shippingCents === 0 ? { zeroShippingReason: data.zeroShippingReason ?? "" } : {}),
           ...(data.customer.dni ? { recipientDni: data.customer.dni } : {}),
           ...(productPackageSnapshot ? { productPackageSnapshot } : {}),
         },
@@ -175,16 +192,7 @@ export async function changeManagedOrder(db: PrismaClient, command: OrderCommand
     if (command.action === "PACK") {
       if (order.reservationStatus !== "ACTIVE" || reservationExpired(order.reservationExpiresAt, now))
         throw new OrderError("La reserva venció. Retomá la solicitud antes de preparar el envío.");
-      const parcelSource = command.preparation.parcelSource ?? "MANUAL";
-      if (parcelSource !== "MANUAL") {
-        let suggestion = parcelSource === "ORDER_SNAPSHOT" ? resolveProductPackage(order.deliveryAddress, order.items) : null;
-        if (parcelSource === "CURRENT_CATALOG" && order.items.length === 1 && order.items[0].quantity === 1) {
-          const variant = await tx.variant.findUnique({ where: { id: order.items[0].variantId }, select: { product: { select: packageProductSelect } } });
-          suggestion = currentProductPackage([{ ...order.items[0], variant }]);
-        }
-        if (!suggestion || suggestion.source !== parcelSource || command.preparation.parcels.length !== 1 || !sameParcel(command.preparation.parcels[0], suggestion.parcel))
-          throw new OrderError("El paquete del producto cambió o no corresponde a una sola unidad. Actualizá sus datos o elegí ajustar las medidas manualmente.");
-      }
+      const { parcelSource } = await checkedPreparation(tx, order, command.preparation);
       changes.deliveryAddress = { ...(order.deliveryAddress as Prisma.JsonObject),
         postalCode: command.preparation.postalCode, postalCodePending: false, postalCodeReviewed: true,
         shipmentPreparation: { ...command.preparation, parcelSource, preparedAt: now.toISOString() } };
@@ -204,17 +212,33 @@ export async function changeManagedOrder(db: PrismaClient, command: OrderCommand
       changes.reservationExpiresAt = new Date(now.getTime() + minutes * 60000);
       note = `Solicitud retomada con confirmación del cliente. Precios y stock comprobados; reserva por ${minutes} minutos.`;
     } else if (command.action === "QUOTE") {
-      const preparation = readShipmentPreparation(order.deliveryAddress);
-      if (preparation && (preparation.shippingOriginId !== command.shippingOriginId || preparation.postalCode !== command.postalCode))
-        throw new OrderError("Actualizá la preparación del envío para que coincidan el origen y el código postal antes de confirmar el importe.");
       if (order.reservationStatus !== "ACTIVE" || reservationExpired(order.reservationExpiresAt, now)) throw new OrderError("La reserva venció. Revisá el pedido antes de cotizar el envío.");
+      const saved = readShipmentPreparation(order.deliveryAddress);
+      const automatic = resolveProductPackage(order.deliveryAddress, order.items);
+      const supplied = command.preparation ?? (saved ? { ...saved, shippingOriginId: command.shippingOriginId, postalCode: command.postalCode } : automatic ? {
+        parcelSource: automatic.source, parcels: [automatic.parcel], notes: "", measurementsConfirmed: true as const,
+        shippingOriginId: command.shippingOriginId, postalCode: command.postalCode, postalCodeReviewed: true as const,
+      } : null);
+      if (!supplied) throw new OrderError("Completá los datos del bulto al confirmar el envío.");
+      if (!command.preparation && !saved && automatic && miCorreoPackageNotice([automatic.parcel]))
+        throw new OrderError("Revisá y confirmá las medidas del paquete antes de confirmar el envío.");
+      if (supplied.shippingOriginId !== command.shippingOriginId || supplied.postalCode !== command.postalCode)
+        throw new OrderError("El origen y el código postal deben coincidir con los del paquete.");
+      // Saved parcels are historical measurements, not a claim about today's catalogue.
+      const matchesSaved = saved && supplied.parcelSource === saved.parcelSource && supplied.parcels.length === saved.parcels.length &&
+        supplied.parcels.every((parcel, index) => sameParcel(parcel, saved.parcels[index]));
+      const preparation = matchesSaved ? supplied : await checkedPreparation(tx, order, supplied);
       if (order.subtotalCents + command.shippingCents > 999999999) throw new OrderError("Revisá el importe del envío.");
       changes.shippingCents = command.shippingCents; changes.totalCents = order.subtotalCents + command.shippingCents;
       changes.shippingQuoted = true;
-      changes.deliveryAddress = { ...(order.deliveryAddress as Prisma.JsonObject), method: command.method, shippingOriginId: command.shippingOriginId, postalCode: command.postalCode, postalCodePending: false, postalCodeReviewed: true, shippingConfirmed: true };
+      changes.deliveryAddress = { ...(order.deliveryAddress as Prisma.JsonObject), method: command.method,
+        ...(command.shippingService ? { shippingService: command.shippingService } : {}),
+        zeroShippingReason: command.shippingCents === 0 ? command.zeroShippingReason ?? "" : null,
+        shippingOriginId: command.shippingOriginId, postalCode: command.postalCode, postalCodePending: false, postalCodeReviewed: true, shippingConfirmed: true,
+        shipmentPreparation: { ...preparation, preparedAt: now.toISOString() } };
       const minutes = paymentReservationMinutes();
       changes.reservationExpiresAt = new Date(now.getTime() + minutes * 60000);
-      status = "PENDING"; note = `Modalidad y costo de envío confirmados con el cliente. Reserva renovada por ${minutes} minutos.`;
+      status = "PENDING"; note = `Paquete, modalidad y costo de envío confirmados con el cliente. ${preparation.parcels.length} bulto(s). Reserva renovada por ${minutes} minutos.${command.shippingCents === 0 ? " Costo cero confirmado expresamente; motivo guardado en el envío." : ""}`;
     } else if (command.action === "PAY") {
       if (!order.shippingQuoted) throw new OrderError("Confirmá el envío antes de registrar un pago.");
       if (approved || order.payments.some((payment) => payment.status === "REFUNDED")) throw new OrderError("Este pedido ya tiene un pago registrado.");
@@ -247,12 +271,16 @@ export async function changeManagedOrder(db: PrismaClient, command: OrderCommand
     } else if (command.action === "PREPARE") {
       status = "PREPARING"; note = "Comenzó la preparación del pedido.";
     } else if (command.action === "SHIP") {
-      const address = order.deliveryAddress as { method?: string } | null;
-      if (address?.method === "NATIONAL" && !command.trackingCode) throw new OrderError("Completá el seguimiento del envío nacional.");
-      status = "SHIPPED"; changes.carrier = command.carrier; changes.trackingCode = command.trackingCode || null;
+      const address = order.deliveryAddress as { method?: string; shippingService?: string } | null;
+      if ((address?.method === "NATIONAL" || address?.shippingService === "CORREO_ARGENTINO") && !command.trackingCode) throw new OrderError("Completá el código de seguimiento del transportista.");
+      status = "SHIPPED"; changes.carrier = serviceCarrier(address?.shippingService) ?? command.carrier; changes.trackingCode = command.trackingCode || null;
       changes.shippedAt = now; note = "Pedido entregado al transportista o repartidor.";
     } else if (command.action === "DELIVER") {
-      status = "DELIVERED"; changes.deliveredAt = now; note = "Entrega confirmada por el administrador.";
+      status = "DELIVERED"; changes.deliveredAt = now;
+      changes.deliveryAddress = { ...(order.deliveryAddress as Prisma.JsonObject), deliveryConfirmation: {
+        receivedBy: command.receivedBy, note: command.note, source: "ADMIN_MANUAL", confirmedAt: now.toISOString(),
+      } };
+      note = "Recepción por el comprador confirmada manualmente por administración.";
     }
     await tx.order.update({ where: { id: order.id }, data: { ...changes, status, reservationStatus, version: { increment: 1 } } });
     await tx.orderEvent.create({ data: { orderId: order.id, actorId, action: command.action,

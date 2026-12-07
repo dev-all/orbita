@@ -23,7 +23,7 @@ test("el cliente solo indica destino y el operador define origen y modalidad al 
     const managed = createOrderSchema.parse({
       requestKey: parsed.requestKey, customer: parsed.customer, delivery: { ...request.delivery, method: "NATIONAL", shippingOriginId: origin.id, shippingConfirmed: true },
       expectedSubtotalCents: parsed.expectedSubtotalCents, items: parsed.items,
-      shippingCents: 0, reservationMinutes: 1440, notes: "Envío pendiente de cotización",
+      shippingCents: 0, zeroShippingConfirmed: true, zeroShippingReason: "Pago de envío en destino", reservationMinutes: 1440, notes: "Costo acordado",
     });
     assert.equal(managed.delivery.shippingOriginId, origin.id);
     assert.equal(shippingOriginName(origin.id), origin.name);

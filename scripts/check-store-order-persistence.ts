@@ -68,7 +68,7 @@ async function main() {
     assert.equal((privateDelivery.shipmentPreparation as { parcels: unknown[] }).parcels.length, 2);
     assert.equal(JSON.stringify(await storeOrderReceipt(db, token)).includes("shipmentPreparation"), false);
     await assert.rejects(changeManagedOrder(db, { ...packing, requestKey: randomUUID() }, fixture), OrderError);
-    await assert.rejects(changeManagedOrder(db, await command(id, "QUOTE", { shippingCents: 3000, method: "LOCAL", shippingOriginId: "san-miguel", confirmed: true, postalCode: "1663", postalCodeReviewed: true }), fixture), OrderError);
+    await assert.rejects(changeManagedOrder(db, await command(id, "QUOTE", { shippingCents: 3000, method: "LOCAL", shippingOriginId: "san-miguel", confirmed: true, postalCode: "1663", postalCodeReviewed: true, preparation }), fixture), OrderError);
     const quote = { shippingCents: 3000, method: "LOCAL", shippingOriginId: "caba-retiro", confirmed: true, postalCode: "b1663abc", postalCodeReviewed: true };
     await assert.rejects(command(id, "QUOTE", { ...quote, postalCode: "" }));
     await assert.rejects(command(id, "QUOTE", { ...quote, postalCodeReviewed: false }));

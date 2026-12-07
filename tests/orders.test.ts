@@ -13,7 +13,7 @@ test("pedido exige contacto, dirección y envío confirmado; no admite precio ni
   assert.deepEqual(createOrderSchema.parse(parsed), parsed);
   for (const delta of [{ actorId: "other" }, { totalCents: 1 }, { reservationMinutes: 0 }, { reservationMinutes: 1441 },
     { customer: { ...draft.customer, phone: "123" } }, { delivery: { ...draft.delivery, shippingConfirmed: false } },
-    { shippingCents: -1 }, { items: [{ variantId: "one", quantity: 0 }] },
+    { shippingCents: -1 }, { shippingCents: 0 }, { items: [{ variantId: "one", quantity: 0 }] },
     { items: [{ variantId: "one", quantity: 1, priceCents: 1 }] }, { items: [...draft.items, ...draft.items] }])
     assert.equal(createOrderSchema.safeParse({ ...draft, ...delta }).success, false);
 });

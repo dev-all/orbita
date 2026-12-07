@@ -1,13 +1,12 @@
 "use client";
 import { shippingOrigins, shippingOriginName } from "@/lib/shipping";
-import { postalCodeLookupUrl } from "@/lib/postal-code";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
 import { Plus, RefreshCw, Clock, Package, TriangleAlert, Receipt, X, LoaderCircle, Copy, Check } from "lucide-react";
 import { createOrderAction, changeOrderAction, expireOrdersAction, refreshProductPackageAction } from "@/app/admin/pedidos/actions";
 import { createOrderSchema, orderCommandSchema, orderLabels, orderStatuses, mayTransition, type OrderCommand } from "@/lib/order-policy";
-import { orderDate, orderMoney, type OrderSummary, type OrderDetail, type OrderVariantOption } from "@/lib/order-view";
+import { orderDate, orderMoney, orderWhatsappMessage, type OrderSummary, type OrderDetail, type OrderVariantOption } from "@/lib/order-view";
 import { priceToCents } from "@/lib/admin-schema";
 import { useUnsavedForm, useUnsavedNavigation } from "./unsaved-changes";
 import { useFormFeedback } from "./form-feedback";
@@ -15,6 +14,9 @@ import { Notification, type Notice } from "./notification";
 import { ShipmentFields } from "./shipment-fields";
 import { ShipmentQuote } from "./shipment-quote";
 import { miCorreoPackageNotice } from "@/lib/shipping-package-policy";
+import { serviceMethod, shippingServices, shippingServiceLabels, orderEventLabels } from "@/lib/order-logistics";
+import { OrderCompletion } from "./order-completion";
+import { ShippingCostFields, DispatchFields, ZeroShippingFields } from "./order-shipping-fields";
 
 const subscribe = () => () => {};
 const useReady = () => useSyncExternalStore(subscribe, () => true, () => false);
@@ -22,10 +24,12 @@ function Status({ state }: { state: OrderSummary["status"] }) {
   return <span className={`order-status order-status--${state.toLowerCase()}`}>{orderLabels[state]}</span>;
 }
 
-export function OrdersWorkspace({ orders, detail, stats, refunds, options, allowDemo, showDemo, state, search, nextCursor, automation, urgent }: {
+export function OrdersWorkspace({ orders, detail, stats, refunds, options, allowDemo, showDemo, state, search, nextCursor, automation, urgent, from, until, filterError, deliveredReport }: {
   orders: OrderSummary[]; detail: OrderDetail | null; stats: Record<string, number>; refunds: number;
   options: OrderVariantOption[]; allowDemo: boolean; showDemo: boolean; state: string; search: string; nextCursor: string | null;
-  urgent: boolean; automation: { healthy: boolean; lastSuccessAt: string | null; due: number; near: number };
+  urgent: boolean; automation: { healthy: boolean; lastSuccessAt: string | null; panelLastSuccessAt: string | null; due: number; near: number };
+  from: string; until: string; filterError: string | null;
+  deliveredReport: { count: number; totalCents: number; subtotalCents: number; shippingCents: number } | null;
 }) {
   const router = useRouter();
   const protection = useUnsavedNavigation();
@@ -46,18 +50,24 @@ export function OrdersWorkspace({ orders, detail, stats, refunds, options, allow
     return () => { window.clearTimeout(initial); window.clearInterval(interval); document.removeEventListener("visibilitychange", visible); };
   }, [poll]);
   const href = (changes: Record<string, string>) => {
-    const params = new URLSearchParams({ ...(urgent ? { urgente: "1" } : {}), ...(showDemo ? { demo: "1" } : {}), ...(state ? { estado: state } : {}), ...(search ? { q: search } : {}), ...changes });
+    const params = new URLSearchParams({ ...(urgent ? { urgente: "1" } : {}), ...(showDemo ? { demo: "1" } : {}), ...(state ? { estado: state } : {}), ...(search ? { q: search } : {}), ...(from ? { desde: from } : {}), ...(until ? { hasta: until } : {}), ...changes });
     return `/admin/pedidos?${params}`;
   };
   return <section>
-    <div className={automation.healthy ? "reservation-health" : "order-warning"} role="status"><strong>{automation.healthy ? "Liberación automática al día" : "Revisá la liberación automática de reservas"}</strong><span>{automation.lastSuccessAt ? ` · Última revisión: ${orderDate(automation.lastSuccessAt)}` : " · Sin revisión automática registrada"}</span>{automation.due > 0 && <span> · {automation.due} pendientes de liberar</span>}</div>
+    <div className={automation.due > 0 ? "order-warning" : automation.healthy ? "reservation-health" : automation.near > 0 ? "order-warning" : "reservation-health reservation-health--inactive"} role="status"><strong>{automation.due > 0 ? "Hay reservas vencidas pendientes de liberar" : automation.healthy ? "Liberación automática al día" : "Liberación con el panel cerrado: pendiente de verificar"}</strong><span>{automation.lastSuccessAt ? ` · Última ejecución automática: ${orderDate(automation.lastSuccessAt)}` : " · Sin ejecución automática registrada"}</span>{automation.due > 0 && <span> · {automation.due} pendientes de liberar</span>}
+      {automation.panelLastSuccessAt && <small>Última revisión desde el panel: {orderDate(automation.panelLastSuccessAt)}. Esta revisión funciona mientras el panel está abierto.</small>}</div>
     <p><Link className="text-button" href={urgent ? "/admin/pedidos" : "/admin/pedidos?urgente=1"}>{urgent ? "Ver todos los pedidos" : `Reservas próximas a vencer o vencidas (${automation.near + automation.due})`}</Link></p>
     {notice && <Notification notice={notice} onDismiss={dismiss} />}
     <div className="order-stats">
       {[{ label: "Por confirmar", value: (stats.PENDING ?? 0) + (stats.AWAITING_SHIPPING ?? 0), Icon: Clock }, { label: "Para preparar", value: (stats.PAID ?? 0) + (stats.PREPARING ?? 0), Icon: Package },
+        { label: "En camino", value: stats.SHIPPED ?? 0, Icon: Package }, { label: "Entregados", value: stats.DELIVERED ?? 0, Icon: Check },
         { label: "Requieren revisión", value: stats.REVIEW ?? 0, Icon: TriangleAlert }, { label: "Devoluciones pendientes", value: refunds, Icon: Receipt }].map(({ label, value, Icon }) =>
         <div key={label}><Icon size={20} aria-hidden="true" /><strong>{value}</strong><span>{label}</span></div>)}
     </div>
+    <nav className="order-view-tabs" aria-label="Vistas de pedidos">{[{ label: "Todos", value: "" }, { label: "En camino", value: "SHIPPED" }, { label: "Entregados", value: "DELIVERED" }].map((tab) => <Link key={tab.value} href={href({ estado: tab.value, urgente: "" })} aria-current={state === tab.value ? "page" : undefined}>{tab.label}</Link>)}</nav>
+    {filterError && <p className="order-warning" role="alert">{filterError}</p>}
+    {deliveredReport && !filterError && <section className="delivered-report" aria-label="Resultados de entregados"><strong>{deliveredReport.count} pedidos entregados · {orderMoney(deliveredReport.totalCents)}</strong>
+      <p>Productos: {orderMoney(deliveredReport.subtotalCents)} · Envíos: {orderMoney(deliveredReport.shippingCents)}. Importes de todos los pedidos que coinciden con los filtros.</p><small>Las fechas filtran el día de entrega. Los contadores superiores muestran todos los pedidos.</small></section>}
     <div className="orders-toolbar"><p>El envío se registra con el importe acordado. Los pagos y devoluciones se verifican en Mercado Pago antes de registrarlos aquí.</p>
       <button type="button" className="text-button" disabled={refreshing || protection.hasChanges} onClick={async () => {
         setRefreshing(true); await poll(); setRefreshing(false);
@@ -71,6 +81,8 @@ export function OrdersWorkspace({ orders, detail, stats, refunds, options, allow
           <form action="/admin/pedidos" method="get">{urgent && <input type="hidden" name="urgente" value="1" />}
             <label>Buscar número, cliente o teléfono<input name="q" defaultValue={search} maxLength={80} placeholder="Número o cliente" /></label>
             <label>Estado<select name="estado" defaultValue={state}><option value="">Todos los estados</option>{orderStatuses.map((status) => <option key={status} value={status}>{orderLabels[status]}</option>)}</select></label>
+            <div className="order-date-filters"><label>Desde<input type="date" name="desde" defaultValue={from} /></label><label>Hasta<input type="date" name="hasta" defaultValue={until} /></label></div>
+            <small>{state === "DELIVERED" ? "Por fecha de entrega" : "Por fecha de creación"} · Hora de Argentina</small>
             <label className="order-demo-toggle"><input type="checkbox" name="demo" value="1" defaultChecked={showDemo} /> Ver pedidos de prueba</label>
             <button type="submit" className="button">Aplicar filtros</button><Link className="text-button" href="/admin/pedidos">Limpiar</Link>
           </form>
@@ -83,6 +95,7 @@ export function OrdersWorkspace({ orders, detail, stats, refunds, options, allow
           }}>
             <div><strong>{order.customerName}</strong><b>{orderMoney(order.totalCents)}</b></div>
             <small>{order.number}</small>{!order.shippingQuoted && <small>Envío a cotizar · importe de productos</small>}<Status state={order.status} />
+            {order.status === "DELIVERED" && <small>{order.deliveredAt ? `Entregado ${orderDate(order.deliveredAt)}` : "Fecha de entrega sin registrar"}</small>}
             {order.refundPending && <small className="order-refund-label">Devolución pendiente</small>}
           </Link>)}
           {nextCursor && <Link className="order-next" href={href({ cursor: nextCursor })}>Ver siguientes 50 pedidos →</Link>}
@@ -119,11 +132,12 @@ function NewOrder({ options, allowDemo, notify, onCreated, onCancel }: {
     event.preventDefault(); if (!ready || busy) return;
     feedback.clear(); const element = event.currentTarget;
     const form = new FormData(element);
+    const service = shippingServices.find((value) => value === form.get("shippingService"));
     const parsed = createOrderSchema.safeParse({ requestKey, isDemo: demo,
       customer: { name: form.get("name"), phone: form.get("phone"), email: form.get("email") },
-      delivery: { method: form.get("method"), shippingOriginId: form.get("shippingOriginId"), postalCode: form.get("postalCode"), address: form.get("address"), city: form.get("city"), province: form.get("province"), shippingConfirmed: form.has("shippingConfirmed") },
-      shippingCents, expectedSubtotalCents: subtotal, reservationMinutes: Number(form.get("reservationMinutes")), notes: form.get("notes"), items: lines });
-    if (!parsed.success) { feedback.report(element, parsed.error.issues, (path) => path[0] === "customer" || path[0] === "delivery" ? String(path[1]) : path[0] === "shippingCents" ? "shipping" : path[0] === "items" ? "productSearch" : String(path[0])); notify({ tone: "error", title: "Revisá el pedido", description: "Completá o corregí los campos señalados en el formulario." }); return; }
+      delivery: { method: service ? serviceMethod(service) : undefined, shippingService: service, shippingOriginId: form.get("shippingOriginId"), postalCode: form.get("postalCode"), address: form.get("address"), city: form.get("city"), province: form.get("province"), shippingConfirmed: form.has("shippingConfirmed") },
+      shippingCents, zeroShippingConfirmed: form.has("zeroShippingConfirmed"), zeroShippingReason: String(form.get("zeroShippingReason") ?? ""), expectedSubtotalCents: subtotal, reservationMinutes: Number(form.get("reservationMinutes")), notes: form.get("notes"), items: lines });
+    if (!parsed.success) { feedback.report(element, parsed.error.issues, (path) => path[0] === "customer" || path[0] === "delivery" ? path[1] === "method" ? "shippingService" : String(path[1]) : path[0] === "shippingCents" ? "shipping" : path[0] === "items" ? "productSearch" : String(path[0])); notify({ tone: "error", title: "Revisá el pedido", description: "Completá o corregí los campos señalados en el formulario." }); return; }
     setBusy(true); notify(null);
     try {
       const result = await createOrderAction(parsed.data);
@@ -140,7 +154,7 @@ function NewOrder({ options, allowDemo, notify, onCreated, onCancel }: {
         <label>Teléfono con código de país<input name="phone" {...feedback.attributes("phone")} type="tel" required minLength={10} maxLength={25} autoComplete="tel" placeholder="Código de país, área y número" /></label>
         <label>Email (opcional)<input name="email" {...feedback.attributes("email")} type="email" maxLength={254} autoComplete="email" /></label>
         <label>Despachar desde<select name="shippingOriginId" defaultValue="san-miguel">{shippingOrigins.map((origin) => <option key={origin.id} value={origin.id}>{origin.name} · {origin.postalLabel}</option>)}</select></label>
-      <label>Entrega<select name="method" {...feedback.attributes("method")}><option value="NATIONAL">Envío nacional</option><option value="LOCAL">Reparto local</option></select></label>
+      <label>Servicio de entrega<select name="shippingService" {...feedback.attributes("shippingService")} defaultValue="" required><option value="">Elegí el servicio</option>{shippingServices.map((service) => <option key={service} value={service}>{shippingServiceLabels[service]}</option>)}</select></label>
         <label>Dirección y número<input name="address" {...feedback.attributes("address")} required minLength={5} maxLength={250} autoComplete="street-address" /></label>
         <label>Localidad<input name="city" {...feedback.attributes("city")} required minLength={2} maxLength={100} /></label>
         <label>Provincia<input name="province" {...feedback.attributes("province")} required minLength={2} maxLength={100} /></label>
@@ -149,7 +163,7 @@ function NewOrder({ options, allowDemo, notify, onCreated, onCancel }: {
     <fieldset disabled={busy}><legend>Productos</legend>
       {allowDemo && <label className="order-check"><input type="checkbox" checked={demo} onChange={(event) => { setDemo(event.target.checked); setLines([]); }} /> Pedido de prueba en desarrollo</label>}
       <label>Buscar producto, color o SKU<input name="productSearch" {...feedback.attributes("productSearch")} value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar en el catálogo publicado" /></label>
-      {!available.length && <p className="order-warning">No hay artículos publicados con stock propio en este modo. Completá y publicá un producto real, o activá la prueba en desarrollo.</p>}
+      {!available.length && <p className="order-warning">No hay artículos publicados con stock propio disponibles para este pedido. Revisá el catálogo y las existencias.</p>}
       <div className="order-product-picker">{matches.map((option) => <button type="button" key={option.id} disabled={option.available < 1 || lines.some((line) => line.variantId === option.id)} onClick={() => { guard.markDirty(); setLines((all) => [...all, { variantId: option.id, quantity: 1 }]); }}>
         <span><strong>{option.name}</strong><small>{option.color} · {option.label} · {option.sku}</small></span><span>{orderMoney(option.priceCents)}<small>{option.available} disponibles</small></span><Plus size={17} aria-hidden="true" />
       </button>)}</div>
@@ -162,6 +176,7 @@ function NewOrder({ options, allowDemo, notify, onCreated, onCancel }: {
     <fieldset disabled={busy}><legend>Importes y reserva</legend><div className="admin-fields">
       <label>Envío acordado (ARS)<input name="shipping" {...feedback.attributes("shipping")} value={shipping} onChange={(event) => setShipping(event.target.value)} inputMode="decimal" pattern="[0-9]+([.,][0-9]{1,2})?" required placeholder="Ingresá 0 solo si el envío es sin cargo" /></label>
       <label>Reserva de stock<select name="reservationMinutes" {...feedback.attributes("reservationMinutes")} defaultValue="120"><option value="30">30 minutos</option><option value="120">2 horas</option><option value="360">6 horas</option><option value="1440">24 horas</option></select></label></div>
+      {shipping.trim() !== "" && shippingCents === 0 && <ZeroShippingFields feedback={feedback} />}
       <label className="order-check"><input type="checkbox" name="shippingConfirmed" {...feedback.attributes("shippingConfirmed")} required /> Confirmé el costo y la modalidad de entrega con el cliente.</label>
       <label>Notas internas<textarea name="notes" {...feedback.attributes("notes")} rows={3} maxLength={1000} /></label>
       <div className="order-totals"><p><span>Productos</span><strong>{orderMoney(subtotal)}</strong></p><p><span>Envío</span><strong>{Number.isFinite(shippingCents) ? orderMoney(shippingCents) : "A completar"}</strong></p>
@@ -188,28 +203,31 @@ function OrderInformation({ order, notify }: { order: OrderDetail; notify: (noti
   const guard = useUnsavedForm();
   const feedback = useFormFeedback();
   const router = useRouter();
-  const actions = (Object.keys(actionLabels) as OrderCommand["action"][]).filter((candidate) => mayTransition(order.status, candidate) &&
+  const actions = (Object.keys(actionLabels) as OrderCommand["action"][]).filter((candidate) => candidate !== "PACK" && mayTransition(order.status, candidate) &&
     (candidate !== "REFUND" || order.refundPending) && (candidate !== "REOPEN" || !order.payments.length) && (candidate !== "PAY" || order.shippingQuoted));
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); if (!ready || busy || packageRefreshing || !action) return;
     feedback.clear(); const element = event.currentTarget; const form = new FormData(element);
     const common = { orderId: order.id, version: order.version, requestKey: commandKey, action };
+    const preparation = {
+      parcelSource: form.get("parcelSource") ?? "MANUAL",
+      shippingOriginId: form.get("shippingOriginId"), postalCode: form.get("postalCode"), postalCodeReviewed: form.has("postalCodeReviewed"),
+      parcels: Array.from({ length: Math.min(10, Number(form.get("parcelCount"))) }, (_, index) => Object.fromEntries(
+        ["weightGrams", "heightCm", "widthCm", "lengthCm"].map((key) => [key, Number(form.get(`parcel-${index}-${key}`))]))),
+      notes: form.get("packingNotes"), measurementsConfirmed: form.has("measurementsConfirmed"),
+    };
+    const service = shippingServices.find((value) => value === form.get("shippingService"));
     const data = action === "PAY" || action === "REFUND" ? { ...common, reference: form.get("reference"), amountCents: priceToCents(String(form.get("amount"))), verified: form.has("verified") }
-      : action === "QUOTE" ? { ...common, shippingCents: priceToCents(String(form.get("shipping"))), method: form.get("method"), shippingOriginId: form.get("shippingOriginId"), postalCode: form.get("postalCode"), postalCodeReviewed: form.has("postalCodeReviewed"), confirmed: form.has("confirmed") }
-      : action === "PACK" ? { ...common, preparation: {
-        parcelSource: form.get("parcelSource") ?? "MANUAL",
-        shippingOriginId: form.get("shippingOriginId"), postalCode: form.get("postalCode"), postalCodeReviewed: form.has("postalCodeReviewed"),
-        parcels: Array.from({ length: Math.min(10, Number(form.get("parcelCount"))) }, (_, index) => Object.fromEntries(
-          ["weightGrams", "heightCm", "widthCm", "lengthCm"].map((key) => [key, Number(form.get(`parcel-${index}-${key}`))]))),
-        notes: form.get("packingNotes"), measurementsConfirmed: form.has("measurementsConfirmed"),
-      } }
+      : action === "QUOTE" ? { ...common, preparation, shippingService: service, shippingCents: priceToCents(String(form.get("shipping"))), method: service ? serviceMethod(service) : undefined, shippingOriginId: form.get("shippingOriginId"), postalCode: form.get("postalCode"), postalCodeReviewed: form.has("postalCodeReviewed"), confirmed: form.has("confirmed"), zeroShippingConfirmed: form.has("zeroShippingConfirmed"), zeroShippingReason: String(form.get("zeroShippingReason") ?? "") }
+      : action === "PACK" ? { ...common, preparation }
       : action === "REOPEN" ? { ...common, confirmed: form.has("confirmed") }
       : action === "CANCEL" ? { ...common, note: form.get("note") }
-      : action === "SHIP" ? { ...common, carrier: form.get("carrier"), trackingCode: form.get("trackingCode") } : common;
+      : action === "SHIP" ? { ...common, carrier: form.get("carrier"), trackingCode: form.get("trackingCode"), handedToCarrier: form.has("handedToCarrier") }
+      : action === "DELIVER" ? { ...common, receivedBy: String(form.get("receivedBy") ?? ""), note: String(form.get("note") ?? ""), buyerReceiptConfirmed: form.has("buyerReceiptConfirmed") } : common;
     const parsed = orderCommandSchema.safeParse(data);
     if (!parsed.success) { feedback.report(element, parsed.error.issues, (path) => path[0] === "preparation"
       ? path[1] === "parcels" ? `parcel-${String(path[2])}-${String(path[3])}` : path[1] === "notes" ? "packingNotes" : String(path[1])
-      : path[0] === "amountCents" ? "amount" : path[0] === "shippingCents" ? "shipping" : String(path[0])); notify({ tone: "error", title: "Revisá la operación", description: "Completá o corregí los campos señalados en el formulario." }); return; }
+      : path[0] === "method" ? "shippingService" : path[0] === "amountCents" ? "amount" : path[0] === "shippingCents" ? "shipping" : String(path[0])); notify({ tone: "error", title: "Revisá la operación", description: "Completá o corregí los campos señalados en el formulario." }); return; }
     setBusy(true); notify(null);
     try {
       const result = await changeOrderAction(parsed.data);
@@ -220,16 +238,17 @@ function OrderInformation({ order, notify }: { order: OrderDetail; notify: (noti
   }
   return <article className="order-detail">
     <header><div><span className="eyebrow">{order.isDemo ? "PEDIDO DE PRUEBA" : order.channel === "WEB" ? "PEDIDO DE TIENDA" : "PEDIDO POR WHATSAPP"}</span><h2>{order.number}</h2><p>{orderDate(order.createdAt)}</p></div><Status state={order.status} /></header>
+    <OrderCompletion order={order} />
     {order.reservationStatus === "ACTIVE" && order.reservationExpiresAt && <div className="order-reservation"><Clock size={19} aria-hidden="true" /><span>Unidades reservadas hasta <strong>{orderDate(order.reservationExpiresAt)}</strong></span></div>}
     {!order.shippingQuoted && <p className="order-warning">El cliente creó la solicitud desde la tienda. Cotizá el envío y confirmá su importe con el cliente antes de registrar un pago.</p>}
     {!order.shippingQuoted && (order.delivery?.postalCodePending || !order.delivery?.postalCode) && <p className="order-warning">Código postal pendiente. Consultalo con el domicilio completo y registralo al confirmar el envío.</p>}
     {order.status === "REVIEW" && <p className="order-warning">El pago está registrado, pero el pedido no tiene stock asignado. Comprobá disponibilidad para confirmarlo o cancelalo y gestioná la devolución.</p>}
     {order.refundPending && <p className="order-warning">Hay una devolución de dinero pendiente. Realizala en Mercado Pago y registrá aquí la referencia cuando esté verificada.</p>}
     <div className="order-info-grid"><section><h3>Cliente</h3><strong>{order.customerName}</strong><p>{order.customerPhone}</p>{order.customerEmail && <p>{order.customerEmail}</p>}</section>
-      <section><h3>Entrega{order.shippingQuoted ? order.delivery?.method === "LOCAL" ? " local" : order.delivery?.method === "NATIONAL" ? " nacional" : " a confirmar" : " a confirmar"}</h3><p>{order.delivery?.address ?? "Sin dirección registrada"}</p><p>{order.delivery?.city} · {order.delivery?.province}</p><p>Código postal: {order.delivery?.postalCodePending || !order.delivery?.postalCode ? "Pendiente de revisión" : order.delivery.postalCode}</p>{order.delivery?.recipientDni && <p>DNI del destinatario: {order.delivery.recipientDni}</p>}<p>Despacho desde: {order.shippingQuoted ? shippingOriginName(order.delivery?.shippingOriginId) : "A definir al confirmar el envío"}</p><p>{order.delivery?.addressReview === "CUSTOMER_CONFIRMED" ? "Dirección sugerida seleccionada por el comprador." : order.delivery?.addressReview === "CUSTOMER_ENTERED" ? "Dirección ingresada por el comprador." : "Dirección pendiente de revisión del equipo."}</p>
+      <section><h3>Entrega{order.shippingQuoted ? "" : " a confirmar"}</h3>{order.delivery?.shippingService && <p><strong>{shippingServices.includes(order.delivery.shippingService as typeof shippingServices[number]) ? shippingServiceLabels[order.delivery.shippingService as typeof shippingServices[number]] : order.delivery.shippingService}</strong></p>}<p>{order.delivery?.address ?? "Sin dirección registrada"}</p><p>{order.delivery?.city} · {order.delivery?.province}</p><p>Código postal: {order.delivery?.postalCodePending || !order.delivery?.postalCode ? "Pendiente de revisión" : order.delivery.postalCode}</p>{order.delivery?.recipientDni && <p>DNI del destinatario: {order.delivery.recipientDni}</p>}<p>Despacho desde: {order.shippingQuoted ? shippingOriginName(order.delivery?.shippingOriginId) : "A definir al confirmar el envío"}</p><p>{order.delivery?.addressReview === "CUSTOMER_CONFIRMED" ? "Dirección sugerida seleccionada por el comprador." : order.delivery?.addressReview === "CUSTOMER_ENTERED" ? "Dirección ingresada por el comprador." : "Dirección pendiente de revisión del equipo."}</p>
         {order.carrier && <p><strong>{order.carrier}</strong> · {order.trackingCode ?? "Reparto local sin código"}</p>}</section></div>
-    {/^\d{10,15}$/.test(order.customerPhone.replace(/\D/g, "")) && <p><a className="button" href={"https://wa.me/" + order.customerPhone.replace(/\D/g, "") + "?text=" + encodeURIComponent("Hola " + order.customerName + ", te contactamos de Órbita por tu pedido " + order.number + ". " + (order.shippingQuoted ? "El total acordado es " + orderMoney(order.totalCents) + ". Coordinamos el pago y la entrega con vos." : "Queremos coordinar la entrega y confirmar el costo de envío con vos."))} target="_blank" rel="noopener noreferrer">Contactar por WhatsApp</a></p>}
-    <section className="order-lines"><h3>Detalle del pedido</h3>{order.items.map((item) => <div key={item.id}><span><strong>{item.productName}</strong><small>{item.variantLabel} · {item.color} · {item.sku}</small><small>{item.quantity} × {orderMoney(item.unitPriceCents)} · Preparación: {item.leadDays} días hábiles</small></span><b>{orderMoney(item.quantity * item.unitPriceCents)}</b></div>)}</section>
+    {/^\d{10,15}$/.test(order.customerPhone.replace(/\D/g, "")) && <p><a className="button" href={"https://wa.me/" + order.customerPhone.replace(/\D/g, "") + "?text=" + encodeURIComponent(orderWhatsappMessage(order))} target="_blank" rel="noopener noreferrer">Contactar por WhatsApp</a></p>}
+    <section className="order-lines"><h3>Detalle del pedido</h3>{order.items.map((item) => <div key={item.id}><span><strong>{item.productName}</strong><small>{item.variantLabel} · {item.color} · {item.sku}</small><small>{item.quantity} × {orderMoney(item.unitPriceCents)} · {order.status === "DELIVERED" ? "Plazo informado" : "Preparación"}: {item.leadDays} días hábiles</small></span><b>{orderMoney(item.quantity * item.unitPriceCents)}</b></div>)}</section>
     <div className="order-totals"><p><span>Productos</span><strong>{orderMoney(order.subtotalCents)}</strong></p><p><span>Envío acordado</span><strong>{order.shippingQuoted ? orderMoney(order.shippingCents) : "A cotizar"}</strong></p><p><span>{order.shippingQuoted ? "Total ARS" : "Subtotal de productos"}</span><strong>{orderMoney(order.totalCents)}</strong></p></div>
     {order.notes && <section className="order-internal-note"><h3>Notas internas</h3><p>{order.notes}</p></section>}
     <button type="button" className="text-button order-copy" onClick={async () => {
@@ -248,10 +267,10 @@ function OrderInformation({ order, notify }: { order: OrderDetail; notify: (noti
     {!order.shipmentPreparation && order.packageSuggestion && order.status === "AWAITING_SHIPPING" && <section className="shipment-summary">
       <h3>Bulto completado desde el producto</h3>
       <p>{order.packageSuggestion.parcel.weightGrams} g · {order.packageSuggestion.parcel.heightCm} × {order.packageSuggestion.parcel.widthCm} × {order.packageSuggestion.parcel.lengthCm} cm (alto × ancho × largo).</p>
-      <p>Una unidad · {order.packageSuggestion.sku}. En Preparar envío ya encontrarás estos datos cargados.</p>
+      <p>Una unidad · {order.packageSuggestion.sku}. En Confirmar envío ya encontrarás estos datos cargados.</p>
       {miCorreoPackageNotice([order.packageSuggestion.parcel]) && <p className="order-warning">{miCorreoPackageNotice([order.packageSuggestion.parcel])}</p>}
     </section>}
-    <section className="order-operations"><h3>Próxima acción</h3>
+    {order.status !== "DELIVERED" && <section className="order-operations"><h3>Próxima acción</h3>
       {!order.managed ? <p>Esta muestra es de solo lectura. Creá un pedido de prueba nuevo para comprobar reservas y estados.</p> : <>
         {!action && <div className="order-action-buttons">{actions.map((candidate) => <button key={candidate} type="button" className={candidate === "CANCEL" ? "order-danger-button" : "button"} onClick={() => { feedback.clear(); setCommandKey(crypto.randomUUID()); setAction(candidate); }}>{actionLabels[candidate]}</button>)}
           {!actions.length && <p>El pedido completó este circuito. Los cambios posteriores al despacho requieren gestionar una devolución.</p>}</div>}
@@ -261,24 +280,23 @@ function OrderInformation({ order, notify }: { order: OrderDetail; notify: (noti
             <label>Referencia de la operación<input name="reference" {...feedback.attributes("reference")} required minLength={6} maxLength={80} autoComplete="off" /></label>
             <label>Importe {action === "PAY" ? "acreditado" : "devuelto"} (ARS)<input name="amount" {...feedback.attributes("amount")} required inputMode="decimal" pattern="[0-9]+([.,][0-9]{1,2})?" /></label>
             <label className="order-check"><input name="verified" {...feedback.attributes("verified")} type="checkbox" required /> Verifiqué la operación y su importe en Mercado Pago.</label></>}
-          {action === "QUOTE" && <><p>Definí el despacho y la modalidad según el domicilio y la disponibilidad. Al confirmar, la reserva se renovará por el plazo configurado para coordinar el pago.</p>
-            <label>Punto de despacho<select name="shippingOriginId" {...feedback.attributes("shippingOriginId")} defaultValue={order.shipmentPreparation?.shippingOriginId ?? ""} required><option value="">Elegí un punto de despacho</option>{shippingOrigins.map((origin) => <option key={origin.id} value={origin.id}>{origin.name} · {origin.postalLabel}</option>)}</select></label>
-            <label>Modalidad de entrega<select name="method" {...feedback.attributes("method")} defaultValue="" required><option value="">Elegí la modalidad</option><option value="NATIONAL">Envío nacional</option><option value="LOCAL">Reparto local</option></select></label>
-            <label>Código postal de entrega<input name="postalCode" {...feedback.attributes("postalCode")} defaultValue={order.delivery?.postalCode ?? ""} required maxLength={8} autoCapitalize="characters" placeholder="Ej.: 1663 o B1663ABC" /></label>
-            <a className="text-button postal-code-lookup" href={postalCodeLookupUrl} target="_blank" rel="noopener noreferrer">Consultar CPA en Correo Argentino ↗</a>
-            <label className="order-check"><input name="postalCodeReviewed" {...feedback.attributes("postalCodeReviewed")} type="checkbox" required /> Revisé el código postal con el domicilio de entrega.</label>
-            <label>Envío acordado (ARS)<input name="shipping" {...feedback.attributes("shipping")} required inputMode="decimal" /></label><label className="order-check"><input type="checkbox" name="confirmed" {...feedback.attributes("confirmed")} required /> Confirmé modalidad e importe con el cliente.</label></>}
+          {action === "QUOTE" && <><p>Revisá el paquete y elegí el servicio. Al confirmar, guardaremos todo junto y renovaremos la reserva para coordinar el pago.</p>
+            <ShipmentFields order={order} feedback={feedback} markDirty={guard.markDirty} refreshPackage={refreshProductPackageAction} onRefreshingChange={setPackageRefreshing} confirming />
+            <ShippingCostFields feedback={feedback} /></>}
           {action === "REOPEN" && <><p>Se comprobarán precios y stock antes de reservar nuevamente. Si cambió un precio, será necesario crear una nueva solicitud con el cliente.</p><label className="order-check"><input type="checkbox" name="confirmed" {...feedback.attributes("confirmed")} required /> El cliente confirmó que quiere retomar la solicitud.</label></>}
           {action === "CANCEL" && <><p>Se liberarán las reservas o se restituirá el stock que aún no fue despachado. Si hubo pago, quedará una devolución pendiente.</p><label>Motivo de cancelación<textarea name="note" {...feedback.attributes("note")} required minLength={5} maxLength={500} rows={3} /></label></>}
-          {action === "SHIP" && <><label>Transportista o repartidor<input name="carrier" {...feedback.attributes("carrier")} required minLength={2} maxLength={80} /></label><label>Código de seguimiento{order.delivery?.method === "LOCAL" ? " (opcional)" : ""}<input name="trackingCode" {...feedback.attributes("trackingCode")} required={order.delivery?.method !== "LOCAL"} maxLength={100} /></label></>}
+          {action === "SHIP" && <DispatchFields order={order} feedback={feedback} />}
           {action === "REASSIGN" && <p>Se comprobará el stock disponible y se descontarán las unidades para atender este pago tardío. Si falta algún artículo, la operación completa se rechazará.</p>}
           {action === "PREPARE" && <p>Confirmá que el pedido entra en preparación. El pago y la salida de stock ya quedaron registrados.</p>}
-          {action === "DELIVER" && <p>Confirmá que el cliente recibió el pedido.</p>}
+          {action === "DELIVER" && <><p>Usá este paso cuando el comprador haya recibido su pedido. Dejarlo en Correo Argentino corresponde a Registrar despacho.</p>
+            <label>Quién recibió (opcional)<input name="receivedBy" {...feedback.attributes("receivedBy")} maxLength={120} /></label>
+            <label>Constancia o detalle de entrega (opcional)<textarea name="note" {...feedback.attributes("note")} maxLength={500} rows={2} /></label>
+            <label className="order-check"><input name="buyerReceiptConfirmed" {...feedback.attributes("buyerReceiptConfirmed")} type="checkbox" required /> Verifiqué que el comprador o su destinatario recibió el pedido.</label></>}
           <div className="admin-form-actions"><button className="button" disabled={!ready || busy || packageRefreshing}>{busy ? <LoaderCircle size={17} className="admin-save-spinner" aria-hidden="true" /> : <Check size={17} aria-hidden="true" />}{busy ? "Guardando…" : "Confirmar operación"}</button><button type="button" className="text-button" disabled={busy || packageRefreshing} onClick={() => guard.navigate(() => setAction(null))}>Volver</button></div>
         </fieldset></form>}
       </>}
-    </section>
+    </section>}
     {!!order.payments.length && <section className="order-payments"><h3>Pagos registrados</h3>{order.payments.map((payment) => <p key={payment.reference}><strong>{payment.status === "REFUNDED" ? "Devuelto" : payment.status === "APPROVED" ? "Acreditado" : "Pendiente"}</strong> · {orderMoney(payment.amountCents)}<small>{payment.reference} · {payment.provider === "MERCADOPAGO_MANUAL" ? "Verificación manual" : payment.provider}</small></p>)}</section>}
-    <section className="order-timeline"><h3>Historial</h3>{order.events.length ? <ol>{order.events.map((event) => <li key={event.id}><div><strong>{orderLabels[event.toStatus]}</strong><time dateTime={event.createdAt}>{orderDate(event.createdAt)}</time></div><p>{event.note}</p><small>{event.system ? "Sistema" : "Administración"}</small></li>)}</ol> : <p>La muestra original no tiene eventos operativos.</p>}</section>
+    <section className="order-timeline"><h3>Historial</h3>{order.events.length ? <ol>{order.events.map((event) => <li key={event.id}><div><strong>{orderEventLabels[event.action] ?? orderLabels[event.toStatus]}</strong><time dateTime={event.createdAt}>{orderDate(event.createdAt)}</time></div><p>{event.note}</p><small>{event.system ? "Sistema" : "Administración"}</small></li>)}</ol> : <p>Este pedido no tiene eventos operativos registrados.</p>}</section>
   </article>;
 }

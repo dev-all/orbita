@@ -67,10 +67,10 @@ async function main() {
     await changeManagedOrder(db, await command(other, "CANCEL", { note: "Cerrar fixture de referencia" }), actor);
     stage = "preparación despacho entrega";
     await changeManagedOrder(db, await command(id, "PREPARE"), actor);
-    await assert.rejects(changeManagedOrder(db, await command(id, "SHIP", { carrier: "Transportista de prueba", trackingCode: "" }), actor), OrderError);
-    await changeManagedOrder(db, await command(id, "SHIP", { carrier: "Transportista de prueba", trackingCode: "TEST-TRACK" }), actor);
+    await assert.rejects(changeManagedOrder(db, await command(id, "SHIP", { carrier: "Transportista de prueba", trackingCode: "", handedToCarrier: true }), actor), OrderError);
+    await changeManagedOrder(db, await command(id, "SHIP", { carrier: "Transportista de prueba", trackingCode: "TEST-TRACK", handedToCarrier: true }), actor);
     await assert.rejects(changeManagedOrder(db, await command(id, "CANCEL", { note: "No debe cancelar despachado" }), actor), OrderError);
-    await changeManagedOrder(db, await command(id, "DELIVER"), actor);
+    await changeManagedOrder(db, await command(id, "DELIVER", { buyerReceiptConfirmed: true, receivedBy: "", note: "" }), actor);
     assert.equal((await get(id)).status, "DELIVERED");
     stage = "vencimiento y pago tardío";
     const expiredId = await createManagedOrder(db, request(2), actor);

@@ -105,7 +105,7 @@ Abrir **Settings → Environment Variables** dentro de `shop-orbita`. Agregar ca
 | Preview | Publicaciones de prueba de otras ramas |
 | Development | Configuración local mediante herramientas de Vercel |
 
-Seleccionar **Production** para las variables de la tienda principal. Preparar valores separados para Preview, especialmente las conexiones de base. Una variable guardada solo en Preview no estará disponible en Production, y viceversa.
+Seleccionar **Production** para las variables de la tienda principal. Por decisión vigente se conserva la base de producción actual y no se crea otra en paralelo. No usar los previews para ejecutar fixtures, seeds o compras ficticias contra ella. Una variable guardada solo en Preview no estará disponible en Production, y viceversa.
 
 Los cambios de variables requieren un nuevo despliegue. En especial, las variables `NEXT_PUBLIC_` se incorporan durante la construcción: cambiar el valor sin reconstruir no actualiza el código enviado al navegador.
 
@@ -237,6 +237,8 @@ No ejecutar `db:seed` ni `db:seed:christmas` como parte de una publicación norm
 Cuando se incorpora un dominio propio, agregarlo en Vercel, configurar exactamente los registros DNS que solicite y comprobar HTTPS. Revisar también los dominios de Clerk y los orígenes/callback de Google; no copiar valores DNS supuestos.
 
 ## 11. Programar vencimientos de reservas
+
+**Actualización 7/12/2026:** está preparado el workflow de GitHub Actions `.github/workflows/reservations.yml`, compatible con la ruta de la tienda actual. Seguí [Activar reservas automáticas](docs/RESERVAS_AUTOMATICAS.md) para guardar el secreto en ambos servicios y verificar la ejecución con el panel cerrado. No crear otra base. La alternativa de Vercel Pro debajo se conserva como referencia; elegir un programador, no activar ambos por rutina.
 
 Publicar Next.js no inicia el proceso local `npm run orders:watch`. No depender de que una computadora personal permanezca encendida para liberar reservas de la tienda.
 

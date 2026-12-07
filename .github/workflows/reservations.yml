@@ -1,0 +1,45 @@
+name: Liberar reservas vencidas
+
+on:
+  schedule:
+    - cron: '2-59/5 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+concurrency:
+  group: production-reservation-expiry
+  cancel-in-progress: false
+
+jobs:
+  expire:
+    if: github.event_name == 'workflow_dispatch' || vars.RESERVATION_CRON_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      CRON_SECRET: ${{ secrets.CRON_SECRET }}
+      STORE_URL: ${{ vars.STORE_URL }}
+    steps:
+      - name: Revisar vencimientos en producción
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          const secret = process.env.CRON_SECRET?.trim();
+          if (!secret || secret.length < 32) throw new Error('Configurá CRON_SECRET con al menos 32 caracteres.');
+          const base = new URL(process.env.STORE_URL || 'https://shop-orbita.vercel.app');
+          if (base.protocol !== 'https:' || base.username || base.password || base.pathname !== '/' || base.search || base.hash)
+            throw new Error('STORE_URL debe ser el origen HTTPS de la tienda, sin ruta ni credenciales.');
+          const endpoint = new URL('/api/internal/reservations/expire', base);
+          for (let attempt = 0; attempt < 2; attempt++) {
+            try {
+              const response = await fetch(endpoint, { headers: { Authorization: `Bearer ${secret}` }, redirect: 'error', signal: AbortSignal.timeout(55000) });
+              if (!response.ok) throw new Error(`HTTP ${response.status}. Revisá configuración y logs de Vercel.`);
+              const result = await response.json();
+              if (!Number.isSafeInteger(result.expired) || result.expired < 0) throw new Error('Respuesta inesperada del proceso.');
+              console.log(`Revisión completada. Reservas liberadas: ${result.expired}.`);
+              break;
+            } catch (error) {
+              if (attempt === 1) throw new Error(error instanceof Error ? error.message : 'No se pudo completar la revisión.');
+              await new Promise(resolve => setTimeout(resolve, 5000));
+            }
+          }
+          NODE

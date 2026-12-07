@@ -2,7 +2,7 @@
 
 Actualización de continuidad: **7 de diciembre de 2026**. Consultar primero [Estado actual y próximos pasos](docs/ESTADO_ACTUAL.md) y [Preparación e integración con Correo](docs/INTEGRACION_CORREO.md). Los pedidos de una unidad reutilizan automáticamente el paquete del producto; varios conservan el armado según su embalaje final. El titular solicitó los accesos; la conexión real de Correo sigue pendiente de homologación. Las secciones de planificación inicial y las actualizaciones siguientes conservan el historial; las decisiones posteriores reemplazan a las anteriores.
 
-Para validar esta entrega, seguir [Cómo probar envíos y acceso administrativo](docs/PRUEBAS_ENVIOS_Y_ACCESO.md): comandos, resultados esperados y recorrido manual en una base de pruebas.
+Para validar esta entrega, seguir [Cómo probar envíos y acceso administrativo](docs/PRUEBAS_ENVIOS_Y_ACCESO.md): pruebas en memoria, consultas y operaciones comerciales reales sobre la base actual. No crear una base paralela ni ejecutar fixtures contra producción. La gestión incorpora entregados y cierre; [Activar reservas automáticas](docs/RESERVAS_AUTOMATICAS.md) explica el paso pendiente de configuración en GitHub/Vercel.
 
 Crear una tienda propia para Argentina con Next.js y PostgreSQL, empezando con veinte productos de bazar para Navidad. El objetivo es completar primero una compra confiable y administrar pedidos e inventario desde un único panel. La marca debe permitir incorporar ferretería y tecnología después.
 
@@ -62,7 +62,7 @@ Fuentes: [Hobby](https://vercel.com/docs/plans/hobby), [uso permitido](https://v
 
 ### Separación de datos
 
-Desarrollo y producción tendrán conexiones y secretos separados. Los previews no deben apuntar a pedidos reales. El seed con pedidos ficticios debe rechazar explícitamente su ejecución en producción. Un backup independiente y su restauración se verificarán antes de ventas reales; una rama de base de datos no sustituye un backup.
+Decisión vigente del titular (7/12/2026): continuar con la base de producción existente, sin crear otra base en paralelo. Las pruebas automáticas usan memoria y emulación sin escrituras comerciales. No ejecutar seeds ficticios, resets ni verificadores con fixtures contra esta base. Los secretos se mantienen fuera de Git. Un backup independiente y su restauración siguen pendientes de verificación.
 
 ## Alcance de la primera versión
 
@@ -184,7 +184,7 @@ Hasta integrar Mercado Libre, registrar sus ventas manualmente en el panel o sep
 - [ ] Autorización administrativa, protección de datos y secretos comprobadas.
 - [ ] Webhook repetido, pago pendiente, cancelación y aprobación tardía probados.
 - [ ] Validación de tipos, lint y build completados, más pruebas del flujo comercial crítico.
-- [ ] Hosting permitido para uso comercial y base de datos de producción separados de desarrollo.
+- [ ] Hosting permitido para uso comercial; conexiones de la base actual verificadas y previews sin escrituras automáticas de prueba.
 - [ ] Backup y restauración comprobados; registros de errores disponibles.
 - [ ] Seeds ficticios excluidos de producción y compra controlada de extremo a extremo validada.
 

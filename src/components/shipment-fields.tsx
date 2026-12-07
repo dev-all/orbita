@@ -16,9 +16,10 @@ function row(id: string, parcel?: Parcel): Row {
 const fields = [{ key: "weightGrams", label: "Peso (g)", max: 99999 }, { key: "heightCm", label: "Alto (cm)", max: 999 },
   { key: "widthCm", label: "Ancho (cm)", max: 999 }, { key: "lengthCm", label: "Largo (cm)", max: 999 }] as const;
 
-export function ShipmentFields({ order, feedback, markDirty, refreshPackage, onRefreshingChange }: {
+export function ShipmentFields({ order, feedback, markDirty, refreshPackage, onRefreshingChange, confirming = false }: {
   order: OrderDetail; feedback: ReturnType<typeof useFormFeedback>; markDirty: () => void;
   refreshPackage: typeof refreshProductPackageAction; onRefreshingChange: (busy: boolean) => void;
+  confirming?: boolean;
 }) {
   const saved = order.shipmentPreparation;
   const suggestion = order.packageSuggestion;
@@ -75,6 +76,6 @@ export function ShipmentFields({ order, feedback, markDirty, refreshPackage, onR
     {notice && <p className="order-warning">{notice}</p>}
     <label>Indicaciones de embalaje (opcional)<textarea name="packingNotes" {...feedback.attributes("packingNotes")} maxLength={500} rows={2} defaultValue={saved?.notes ?? ""} /></label>
     <label className="order-check"><input type="checkbox" name="measurementsConfirmed" {...feedback.attributes("measurementsConfirmed")} required checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} /> Confirmo que estos datos corresponden al paquete del envío.</label>
-    <p>Guardar conserva la reserva y los importes actuales. El envío se confirma por separado.</p>
+    <p>{confirming ? "El paquete y el costo se guardan juntos al confirmar el envío." : "Guardar conserva la reserva y los importes actuales. El envío se confirma por separado."}</p>
   </>;
 }

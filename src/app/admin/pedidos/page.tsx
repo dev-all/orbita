@@ -6,6 +6,7 @@ import { getDb } from "@/lib/db";
 import { readShipmentPreparation } from "@/lib/shipment-preparation";
 import { packageProductSelect, resolveProductPackage } from "@/lib/product-package";
 import { orderStatuses } from "@/lib/order-policy";
+import { orderDateRange, reservationHealth } from "@/lib/order-report";
 import type { OrderDetail, OrderSummary } from "@/lib/order-view";
 import { OrdersWorkspace } from "@/components/orders-workspace";
 
@@ -23,24 +24,30 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
   const demo = text("demo") === "1";
   const cursor = text("cursor");
   const urgent = text("urgente") === "1";
+  const from = text("desde", 32); const until = text("hasta", 32);
+  const dateFilter = orderDateRange(from, until, state);
   const now = new Date(); const soon = new Date(now.getTime() + 120 * 60000);
   const db = getDb();
-  const where: Prisma.OrderWhereInput = { isDemo: demo, ...(urgent ? { reservationStatus: "ACTIVE", reservationExpiresAt: { lte: soon } } : {}), ...(state ? { status: state } : {}), ...(search ? { OR: [
+  const where: Prisma.OrderWhereInput = { isDemo: demo,
+    ...(dateFilter.error ? { id: { in: [] } } : from || until ? { [dateFilter.field]: dateFilter.range } : {}),
+    ...(urgent ? { reservationStatus: "ACTIVE", reservationExpiresAt: { lte: soon } } : {}), ...(state ? { status: state } : {}), ...(search ? { OR: [
     { number: { contains: search, mode: "insensitive" } }, { customerName: { contains: search, mode: "insensitive" } },
     { customerPhone: { contains: search } },
   ] } : {}) };
-  const [records, grouped, refunds, variants, health, due, near] = await Promise.all([
-    db.order.findMany({ where, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 51, ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}) }),
+  const [records, grouped, refunds, variants, health, due, near, delivered] = await Promise.all([
+    db.order.findMany({ where, orderBy: [...(state === "DELIVERED" ? [{ deliveredAt: { sort: "desc" as const, nulls: "last" as const } }] : []), { createdAt: "desc" }, { id: "desc" }], take: 51, ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}) }),
     db.order.groupBy({ by: ["status"], where: { isDemo: demo }, _count: true }),
     db.order.count({ where: { isDemo: demo, refundPending: true } }),
     db.variant.findMany({ where: { active: true, sourcing: "STOCK", priceCents: { gt: 0 }, product: { active: true } }, include: { product: true }, orderBy: { sku: "asc" }, take: 500 }),
-    db.operationHealth.findMany({ where: { id: { in: ["reservations:worker", "reservations:cron"] } }, orderBy: { lastSuccessAt: { sort: "desc", nulls: "last" } } }),
+    db.operationHealth.findMany({ where: { id: { in: ["reservations:worker", "reservations:cron", "reservations:panel"] } } }),
     db.order.count({ where: { isDemo: demo, reservationStatus: "ACTIVE", reservationExpiresAt: { lte: now } } }),
     db.order.count({ where: { isDemo: demo, reservationStatus: "ACTIVE", reservationExpiresAt: { gt: now, lte: soon } } }),
+    state === "DELIVERED" ? db.order.aggregate({ where, _count: true, _sum: { totalCents: true, subtotalCents: true, shippingCents: true } }) : null,
   ]);
   const orders: OrderSummary[] = records.slice(0, 50).map((order) => ({
     id: order.id, number: order.number, status: order.status, customerName: order.customerName ?? "Cliente sin nombre registrado",
     totalCents: order.totalCents, createdAt: order.createdAt.toISOString(), reservationExpiresAt: order.reservationExpiresAt?.toISOString() ?? null,
+    shippedAt: order.shippedAt?.toISOString() ?? null, deliveredAt: order.deliveredAt?.toISOString() ?? null,
     reservationStatus: order.reservationStatus, refundPending: order.refundPending, isDemo: order.isDemo,
     version: order.version, managed: !!order.createdBy,
     shippingQuoted: order.shippingQuoted, channel: order.channel,
@@ -53,6 +60,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
     customerPhone: selected.customerPhone ?? selected.customer.phone ?? "Sin teléfono", customerEmail: selected.customerEmail,
     totalCents: selected.totalCents, subtotalCents: selected.subtotalCents, shippingCents: selected.shippingCents,
     createdAt: selected.createdAt.toISOString(), reservationExpiresAt: selected.reservationExpiresAt?.toISOString() ?? null,
+    shippedAt: selected.shippedAt?.toISOString() ?? null, deliveredAt: selected.deliveredAt?.toISOString() ?? null,
     reservationStatus: selected.reservationStatus, refundPending: selected.refundPending, isDemo: selected.isDemo,
     version: selected.version, managed: !!selected.createdBy, notes: selected.notes, carrier: selected.carrier, trackingCode: selected.trackingCode,
     shippingQuoted: selected.shippingQuoted, channel: selected.channel,
@@ -67,7 +75,10 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
   return <main id="contenido" className="container admin-page orders-page">
     <div className="section-title"><div><span className="eyebrow">VENTAS Y OPERACIÓN</span><h1>Cada pedido, bajo control.</h1>
       <p>Tienda online y WhatsApp · Stock propio · Pagos registrados por el equipo</p></div><UserButton /></div>
-    <OrdersWorkspace orders={orders} detail={detail} stats={stats} refunds={refunds} urgent={urgent} automation={{ healthy: health.some((record) => !record.errorCode && record.lastSuccessAt && record.lastSuccessAt.getTime() > now.getTime() - 180000), lastSuccessAt: health[0]?.lastSuccessAt?.toISOString() ?? null, due, near }}
+    <OrdersWorkspace orders={orders} detail={detail} stats={stats} refunds={refunds} urgent={urgent}
+      from={from} until={until} filterError={dateFilter.error || null}
+      deliveredReport={delivered ? { count: delivered._count, totalCents: delivered._sum.totalCents ?? 0, subtotalCents: delivered._sum.subtotalCents ?? 0, shippingCents: delivered._sum.shippingCents ?? 0 } : null}
+      automation={{ ...reservationHealth(health, now), due, near }}
       options={variants.map((variant) => ({ id: variant.id, sku: variant.sku, name: variant.product.name, color: variant.color,
         label: variant.label, priceCents: variant.priceCents, available: Math.max(0, variant.stock - variant.reserved), isDemo: variant.product.isDemo }))}
       allowDemo={false} showDemo={demo} state={state ?? ""} search={search}

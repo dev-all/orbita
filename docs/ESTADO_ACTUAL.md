@@ -1,6 +1,16 @@
 # Órbita — estado y continuidad
 
-Fecha de corte: **7 de diciembre de 2026**, Argentina. Incluye la carga automática de paquetes para una unidad; consultar Git para conocer su publicación efectiva.
+Fecha de corte: **7 de diciembre de 2026**, Argentina. Incluye optimizaciones de gestión y cierre de pedidos; consultar Git y Vercel para conocer su publicación efectiva.
+
+## Decisión y cambios vigentes de esta etapa
+
+- Se conserva la **base de producción actual**, sin crear una base paralela. Verificaciones en memoria, emulación y lecturas; no ejecutar los scripts con fixtures, seeds ni resets en esta base.
+- Pedidos: seis contadores, accesos Todos/En camino/Entregados, fechas por día argentino y resumen de cantidad e importes de todos los entregados filtrados. Para entregados se filtra por recepción, no por creación.
+- Cierre: fechas de creación, registro de pago, despacho y recepción, transportista, seguimiento y constancia manual. Datos anteriores conservados, sin recategorizar pedidos ni movimientos de stock.
+- Confirmar envío integra origen, CP, bultos, servicio y costo en una sola transacción. Precarga una unidad, conserva preparaciones anteriores y mantiene armado manual para varias. No hay un paso PACK obligatorio en la interfaz.
+- Servicio explícito Correo Argentino/reparto local/otro. Despachar deja En camino; Entregado requiere confirmar recepción por el comprador. Costo cero exige confirmación y motivo.
+- Reservas: workflow GitHub Actions preparado y guía [RESERVAS_AUTOMATICAS.md](RESERVAS_AUTOMATICAS.md). **Activación pendiente** de secreto en Vercel/GitHub, publicación y comprobación de una ejecución programada. El endpoint de producción respondió 503 sin configurar durante esta revisión. No confundir una revisión desde el panel con un proceso independiente.
+- No se requieren migraciones para esta etapa. Correo sigue pendiente de claves y homologación. Los pagos continúan registrándose manualmente tras verificarlos en Mercado Pago.
 
 Este documento resume las decisiones vigentes. Los apartados antiguos de la guía central y del registro de validaciones conservan el historial; si describen otro comportamiento, tomar como referencia este resumen y el código actual.
 
@@ -64,7 +74,7 @@ El proceso local `npm run orders:watch` deja de funcionar al apagar la PC. Exist
 ## Qué falta y en qué orden retomar
 
 1. **Accesos Correo solicitados por el titular; pendientes de entrega.** Existe adaptador MiCorreo de token/tarifas a domicilio y emulación aislada sin claves. No hubo consultas reales ni homologación. Completar ambiente, usuario/contraseña de integración y `customerId`; si entregan PAQ.AR, API-Key/acuerdo y protocolo son distintos. No se inspeccionaron secretos de Vercel.
-2. **Paquetes y despacho — automatizado para una unidad.** En Pedidos → Preparar envío ya se cargan el peso y las medidas del paquete del producto. Los pedidos nuevos conservan su copia original; los anteriores usan el catálogo actual. Actualizar desde el producto trae correcciones recientes; los ajustes guardados se conservan. No se inventa el embalaje de varias unidades. Los límites de MiCorreo generan avisos en catálogo y pedido aun sin claves. Importes, stock y plazo permanecen intactos.
+2. **Paquetes y despacho — integrado en Confirmar envío.** Una unidad precarga el paquete; varias mantienen armado manual. Origen, CP, bultos, servicio y costo se guardan juntos; confirmar renueva la reserva. Actualizar desde el producto por sí solo no guarda ni modifica importes o stock. Los límites de MiCorreo generan avisos aun sin claves.
 3. **Cotizador — consulta administrativa preparada.** Consultar tarifa de Correo valida vigencia y muestra el importe para acordarlo manualmente. Sin accesos queda deshabilitado. Falta persistir servicio/evidencia y aplicar una tarifa vigente vinculada a origen, destino y paquete; luego automatizar checkout. Ver [instructivo de integración y emulación](INTEGRACION_CORREO.md).
 4. **Mercado Pago automático.** Implementar creación/conciliación de pagos y webhooks autenticados e idempotentes. `/api/webhooks/mercadopago` todavía responde 503 deliberadamente; el registro del panel no ejecuta cobros.
 5. **Operación de producción.** Comprobar programador de reservas, backups/restauración, monitoreo, facturación, comunicaciones transaccionales y políticas comerciales. Completar/confirmar estos puntos antes de ampliar ventas.
@@ -78,10 +88,12 @@ Texto sugerido para la solicitud:
 
 ## Verificación actual — 7 de diciembre de 2026
 
+**Resultado final de esta optimización:** 100 pruebas aprobadas; ESLint sin advertencias, build y comprobación de acceso anónimo HTTP aprobados. Servicio de pedidos verificado con transacciones simuladas; consulta de producción confirma que el entregado anterior conserva versión, importe, pago y eventos. No hubo migraciones ni escrituras de prueba. Detalle en [VALIDACIONES.md](VALIDACIONES.md). Los puntos siguientes conservan el antecedente de la entrega anterior.
+
 - `npm test`: 93 aprobadas, con 12 casos nuevos de paquete automático y renderizado; esos 12 se repitieron tras el último ajuste de actualización del formulario y aprobaron.
 - TypeScript, ESLint y build/standalone finales aprobados. El verificador de acceso anónimo HTTP también aprobó ingreso, pedidos protegidos y vuelta a Clerk. No hay migraciones nuevas.
 - Se verificó el pedido existente del SKU MANT.GASA250.NEGRO mediante una consulta de solo lectura: una unidad, sin preparación guardada, con paquete de 500 g y medidas 5 × 140 × 200 cm (alto × ancho × largo). La precarga lo obtiene correctamente y muestra el aviso por el lado de 200 cm. No se modificaron medidas, pedidos ni reservas del negocio.
-- Se amplió la prueba de persistencia con procedencia de medidas, copia histórica, cambios de catálogo y ajuste manual, pero no se ejecutó esa ampliación contra la base compartida. Requiere una base aislada. La interacción autenticada del formulario nuevo y la homologación real de Correo siguen sin acreditarse con estas pruebas.
+- La ampliación del antiguo verificador de persistencia no se ejecutó contra la base compartida. Por decisión actual no se creará otra base: se verifica el servicio con transacciones simuladas en memoria. La interacción autenticada del formulario nuevo y la homologación real de Correo siguen sin acreditarse con estas pruebas.
 
 ## Verificación anterior — 5 de diciembre de 2026
 
