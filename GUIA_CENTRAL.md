@@ -153,6 +153,7 @@ Leyenda: **■** trabajo previsto; **◆** hito condicionado a validación. El G
 | P02 | Marketing y medición avanzada | | | | | ■ | Marca y eventos validados |
 | P03 | Automatización de facturación | | | | | ■ | Circuito fiscal definido |
 | P04 | Agentes e IA | | | | | ■ | Catálogo y permisos confiables |
+| P10 | Trasladar la liberación de reservas al VPS | | | | | ■ | VPS disponible, acceso y validación del proceso actual |
 
 Este cronograma contempla tareas en paralelo cuando no dependen entre sí; no implica agentes adicionales ni trabajo ya ejecutado. Si falta una credencial, el adaptador se desarrolla con pruebas simuladas y su validación real permanece pendiente.
 
@@ -169,6 +170,15 @@ Este cronograma contempla tareas en paralelo cuando no dependen entre sí; no im
 | P07 | Etiquetas y seguimiento automático de Correo | Operación de despacho con menos carga manual | Media |
 | P08 | Ferretería y tecnología | Nuevos atributos, garantías, categorías y contenido real | Según negocio |
 | P09 | Capacidad, recuperación y monitoreo ampliados | Responder al volumen real con restauraciones comprobadas | Según uso |
+| P10 | Reservas automáticas en VPS — pendiente, al preparar ese despliegue | Proceso independiente del panel, reinicio automático, monitoreo y cambio desde GitHub Actions sin interrupción; conservar la base de producción actual | Alta al preparar VPS |
+
+**P10 — criterio de cierre:** verificar una ejecución automática con el panel cerrado y después de reiniciar el VPS, comprobar el indicador del panel y retirar el programador anterior únicamente cuando el nuevo esté validado. No crear pedidos ficticios para esta comprobación. Instructivo y opciones en [Docker/VPS](docs/DESPLIEGUE_DOCKER.md#reservas-en-vps-p10). No requiere cambiar los plazos de reserva ni la base de datos. Hasta entonces, mantener la programación actual de GitHub Actions una vez verificada su activación.
+
+Decisión del titular del **11/12/2026**: liberación de reservas aceptada para la primera etapa; la frecuencia se reevaluará al pasar al VPS. Se mantiene el programador actual y se continúa con pagos automáticos mientras se esperan los accesos de Correo. No se requiere resolver ahora los intervalos de GitHub para continuar el desarrollo.
+
+Para preparar pagos, seguir [Crear la aplicación de Órbita en Mercado Pago](docs/CONFIGURAR_MERCADO_PAGO.md): aplicación Checkout Pro, selector Prueba y Access Token local. La firma de Webhooks y la validación de notificaciones se completarán después de implementar el receptor; no se crean pedidos ficticios en la base comercial para obtener credenciales.
+
+**15/12/2026 — pagos:** implementados localmente el receptor firmado de Orders, el enlace del total confirmado desde el comprobante, la conciliación transaccional de acreditación/stock y las incidencias para revisión. El titular obtuvo las claves; falta completar el entorno local, publicación y homologación real. `MERCADOPAGO_ENV` queda disabled por defecto; test solo valida notificaciones sin escrituras comerciales. Producción exige credenciales e IDs de vendedor/aplicación. No se crean otras bases ni se ejecutan cobros de prueba sobre pedidos comerciales. Seguir [Pruebas de Mercado Pago](docs/PRUEBAS_MERCADO_PAGO.md).
 
 Hasta integrar Mercado Libre, registrar sus ventas manualmente en el panel o separar un cupo de inventario para ese canal. No asumir que la tienda detectará ventas externas automáticamente.
 

@@ -6,6 +6,7 @@ import { initialReservationMinutes, paymentReservationMinutes } from "./reservat
 import { readShipmentPreparation, type ShipmentPreparation } from "./shipment-preparation";
 import { serviceCarrier } from "./order-logistics";
 import { miCorreoPackageNotice } from "./shipping-package-policy";
+import { readPaymentIntent, readPreviousPaymentIntents, type MercadoPagoOrder } from "./mercadopago";
 import { captureProductPackage, currentProductPackage, packageProductSelect, resolveProductPackage, sameParcel } from "./product-package";
 
 type Tx = Prisma.TransactionClient;
@@ -54,8 +55,8 @@ async function release(tx: Tx, order: ManagedOrder) {
   }
 }
 
-async function commit(tx: Tx, order: ManagedOrder, reacquire = false) {
-  await lockInventoryProducts(tx, order.items.map((item) => item.variantId));
+async function commit(tx: Tx, order: ManagedOrder, reacquire = false, productsLocked = false) {
+  if (!productsLocked) await lockInventoryProducts(tx, order.items.map((item) => item.variantId));
   for (const item of [...order.items].sort((a, b) => a.variantId.localeCompare(b.variantId))) {
     const changed = reacquire
       ? await tx.$executeRaw`UPDATE "Variant" SET stock = stock - ${item.quantity}
@@ -184,12 +185,21 @@ export async function changeManagedOrder(db: PrismaClient, command: OrderCommand
     if (!order.createdBy || order.reservationStatus === "NONE") throw new OrderError("Este pedido histórico no tiene una reserva gestionada. Creá una nueva solicitud para reservar unidades.");
     if (order.version !== command.version) throw new OrderError("El pedido cambió. Recargá para ver su estado actual.");
     if (!mayTransition(order.status, command.action)) throw new OrderError("La acción no corresponde al estado actual del pedido.");
+    const paymentAttention = (order.deliveryAddress as { mercadoPagoAttention?: { active?: boolean } } | null)?.mercadoPagoAttention;
+    if (paymentAttention?.active && ["PAY", "PREPARE", "SHIP", "REASSIGN"].includes(command.action))
+      throw new OrderError("Revisá y resolvé la incidencia de pago antes de continuar con esta operación.");
     let status: OrderStatus = order.status;
     let reservationStatus = order.reservationStatus;
     let note = "";
     const changes: Prisma.OrderUpdateInput = {};
     const approved = order.payments.find((payment) => payment.status === "APPROVED");
-    if (command.action === "PACK") {
+    if (command.action === "PAYMENT_REVIEWED") {
+      const delivery = (order.deliveryAddress ?? {}) as Prisma.JsonObject;
+      const attention = delivery.mercadoPagoAttention as Prisma.JsonObject | undefined;
+      if (attention?.active !== true) throw new OrderError("El pedido no tiene una revisión de pago pendiente.");
+      changes.deliveryAddress = { ...delivery, mercadoPagoAttention: { ...attention, active: false, resolvedAt: now.toISOString(), resolution: command.note } };
+      note = `Revisión de pago resuelta manualmente por administración: ${command.note}`;
+    } else if (command.action === "PACK") {
       if (order.reservationStatus !== "ACTIVE" || reservationExpired(order.reservationExpiresAt, now))
         throw new OrderError("La reserva venció. Retomá la solicitud antes de preparar el envío.");
       const { parcelSource } = await checkedPreparation(tx, order, command.preparation);
@@ -240,6 +250,9 @@ export async function changeManagedOrder(db: PrismaClient, command: OrderCommand
       changes.reservationExpiresAt = new Date(now.getTime() + minutes * 60000);
       status = "PENDING"; note = `Paquete, modalidad y costo de envío confirmados con el cliente. ${preparation.parcels.length} bulto(s). Reserva renovada por ${minutes} minutos.${command.shippingCents === 0 ? " Costo cero confirmado expresamente; motivo guardado en el envío." : ""}`;
     } else if (command.action === "PAY") {
+      const checkout = readPaymentIntent(order.deliveryAddress);
+      if (checkout?.providerId && Date.parse(checkout.expiresAt) > now.getTime())
+        throw new OrderError("Este pedido tiene un enlace de pago online vigente. Verificá su estado en Mercado Pago antes de registrar una operación manual.");
       if (!order.shippingQuoted) throw new OrderError("Confirmá el envío antes de registrar un pago.");
       if (approved || order.payments.some((payment) => payment.status === "REFUNDED")) throw new OrderError("Este pedido ya tiene un pago registrado.");
       if (command.amountCents !== order.totalCents) throw new OrderError("El importe acreditado debe coincidir exactamente con el total del pedido.");
@@ -287,4 +300,69 @@ export async function changeManagedOrder(db: PrismaClient, command: OrderCommand
       fromStatus: order.status, toStatus: status, note, requestKey: command.requestKey, requestHash } });
     return status;
   }, { maxWait: 10000, timeout: 20000 });
+}
+
+/** Only an authenticated API response may enter this reconciliation boundary. */
+export async function reconcileMercadoPagoOrder(db: PrismaClient, resource: MercadoPagoOrder, suppliedDate?: Date) {
+  return db.$transaction(async (tx) => {
+    const order = await lockOrder(tx, resource.externalReference);
+    const now = suppliedDate ?? new Date();
+    if (!order || order.isDemo || !order.createdBy) return "ignored";
+    const delivery = (order.deliveryAddress ?? {}) as Prisma.JsonObject;
+    const intents = [readPaymentIntent(delivery), ...readPreviousPaymentIntents(delivery)];
+    const intent = intents.find((candidate) => candidate?.providerId === resource.id);
+    if (!intent) return "ignored";
+    const externalId = `mp-order:${resource.id}`;
+    const recorded = order.payments.find((payment) => payment.externalId === externalId);
+    async function attention(message: string) {
+      const fingerprint = hash({ id: resource.id, status: resource.status, detail: resource.statusDetail, amount: resource.amountCents });
+      const previous = delivery.mercadoPagoAttention as Prisma.JsonObject | undefined;
+      if (previous?.fingerprint === fingerprint) return "review";
+      const detail = `${message} Orden de Mercado Pago: ${resource.id}.`;
+      await tx.order.update({ where: { id: order!.id }, data: { deliveryAddress: { ...delivery,
+        mercadoPagoAttention: { active: true, fingerprint, message: detail, recordedAt: now.toISOString() } }, version: { increment: 1 } } });
+      await tx.orderEvent.create({ data: { orderId: order!.id, action: "PAYMENT_ATTENTION", actorId: "SYSTEM:MERCADOPAGO",
+        fromStatus: order!.status, toStatus: order!.status, note: detail } });
+      return "review";
+    }
+    if (!resource.approved) {
+      if ((recorded || order.payments.some((payment) => payment.status === "APPROVED")) && /refund|chargeback|charged_back/.test(`${resource.status} ${resource.statusDetail}`))
+        return attention("Mercado Pago informa una devolución o un contracargo. Revisá el movimiento y su resolución; el inventario no se modificó.");
+      return "pending";
+    }
+    if (recorded) return "duplicate";
+    if (resource.currency !== order.currency || resource.amountCents !== intent.amountCents || resource.paidCents !== intent.amountCents || resource.amountCents !== order.totalCents)
+      return attention("La acreditación informada no coincide con el total acordado. Revisá el pago antes de preparar el pedido.");
+    const approved = order.payments.find((payment) => payment.status === "APPROVED");
+    if (approved?.provider === "MERCADOPAGO_MANUAL" && resource.paymentReferences.some((reference) => approved.externalId === `mp:${reference}`))
+      return "duplicate";
+    await tx.payment.create({ data: { orderId: order.id, provider: "MERCADOPAGO_ORDERS", externalId, status: "APPROVED", amountCents: resource.paidCents } });
+    if (approved || order.payments.some((payment) => payment.status === "REFUNDED"))
+      return attention("Hay otra acreditación para un pedido con un pago ya registrado. Revisá ambas operaciones en Mercado Pago; no se volvió a descontar stock.");
+    let status: OrderStatus = "REVIEW";
+    let reservationStatus = order.reservationStatus;
+    let note = "Pago acreditado en Mercado Pago. Revisá la vigencia de la reserva, la disponibilidad o cualquier incidencia previa antes de preparar el pedido.";
+    if (order.shippingQuoted && order.status === "PENDING" && reservationStatus === "ACTIVE" && !reservationExpired(order.reservationExpiresAt, now) &&
+      (delivery.mercadoPagoAttention as Prisma.JsonObject | undefined)?.active !== true && intent.expiresAt === order.reservationExpiresAt?.toISOString()) {
+      await lockInventoryProducts(tx, order.items.map((item) => item.variantId));
+      const variants = await tx.variant.findMany({ where: { id: { in: order.items.map((item) => item.variantId) } }, select: { id: true, stock: true, reserved: true, sourcing: true } });
+      const sufficient = order.items.every((item) => variants.some((variant) => variant.id === item.variantId && variant.sourcing === "STOCK" && variant.stock >= item.quantity && variant.reserved >= item.quantity));
+      if (sufficient) {
+        await commit(tx, order, false, true); status = "PAID"; reservationStatus = "COMMITTED";
+        note = "Pago acreditado y verificado automáticamente con Mercado Pago. Se confirmó una única salida de stock.";
+      } else {
+        note = "Pago acreditado registrado. El inventario no coincide con la reserva; revisá existencias antes de preparar o cancelar. No se descontaron unidades.";
+        await tx.order.update({ where: { id: order.id }, data: { deliveryAddress: { ...delivery, mercadoPagoAttention: {
+          active: true, fingerprint: hash({ id: resource.id, issue: "INVENTORY" }), message: note, recordedAt: now.toISOString(),
+        } } } });
+      }
+    } else {
+      if (reservationStatus === "ACTIVE") await release(tx, order);
+      reservationStatus = "RELEASED";
+    }
+    await tx.order.update({ where: { id: order.id }, data: { status, reservationStatus, version: { increment: 1 } } });
+    await tx.orderEvent.create({ data: { orderId: order.id, action: "PAY", actorId: "SYSTEM:MERCADOPAGO", fromStatus: order.status, toStatus: status,
+      note, requestKey: `mp-order:${resource.id}:credited`, requestHash: hash({ id: resource.id, amount: resource.paidCents }) } });
+    return status;
+  }, { maxWait: 5000, timeout: 10000 });
 }

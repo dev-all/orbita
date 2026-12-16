@@ -24,17 +24,19 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
   const demo = text("demo") === "1";
   const cursor = text("cursor");
   const urgent = text("urgente") === "1";
+  const paymentReview = text("pagos") === "revision";
   const from = text("desde", 32); const until = text("hasta", 32);
   const dateFilter = orderDateRange(from, until, state);
   const now = new Date(); const soon = new Date(now.getTime() + 120 * 60000);
   const db = getDb();
   const where: Prisma.OrderWhereInput = { isDemo: demo,
+    ...(paymentReview ? { deliveryAddress: { path: ["mercadoPagoAttention", "active"], equals: true } } : {}),
     ...(dateFilter.error ? { id: { in: [] } } : from || until ? { [dateFilter.field]: dateFilter.range } : {}),
     ...(urgent ? { reservationStatus: "ACTIVE", reservationExpiresAt: { lte: soon } } : {}), ...(state ? { status: state } : {}), ...(search ? { OR: [
     { number: { contains: search, mode: "insensitive" } }, { customerName: { contains: search, mode: "insensitive" } },
     { customerPhone: { contains: search } },
   ] } : {}) };
-  const [records, grouped, refunds, variants, health, due, near, delivered] = await Promise.all([
+  const [records, grouped, refunds, variants, health, due, near, delivered, paymentReviewCount] = await Promise.all([
     db.order.findMany({ where, orderBy: [...(state === "DELIVERED" ? [{ deliveredAt: { sort: "desc" as const, nulls: "last" as const } }] : []), { createdAt: "desc" }, { id: "desc" }], take: 51, ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}) }),
     db.order.groupBy({ by: ["status"], where: { isDemo: demo }, _count: true }),
     db.order.count({ where: { isDemo: demo, refundPending: true } }),
@@ -43,6 +45,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
     db.order.count({ where: { isDemo: demo, reservationStatus: "ACTIVE", reservationExpiresAt: { lte: now } } }),
     db.order.count({ where: { isDemo: demo, reservationStatus: "ACTIVE", reservationExpiresAt: { gt: now, lte: soon } } }),
     state === "DELIVERED" ? db.order.aggregate({ where, _count: true, _sum: { totalCents: true, subtotalCents: true, shippingCents: true } }) : null,
+    db.order.count({ where: { isDemo: demo, deliveryAddress: { path: ["mercadoPagoAttention", "active"], equals: true } } }),
   ]);
   const orders: OrderSummary[] = records.slice(0, 50).map((order) => ({
     id: order.id, number: order.number, status: order.status, customerName: order.customerName ?? "Cliente sin nombre registrado",
@@ -76,6 +79,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
     <div className="section-title"><div><span className="eyebrow">VENTAS Y OPERACIÓN</span><h1>Cada pedido, bajo control.</h1>
       <p>Tienda online y WhatsApp · Stock propio · Pagos registrados por el equipo</p></div><UserButton /></div>
     <OrdersWorkspace orders={orders} detail={detail} stats={stats} refunds={refunds} urgent={urgent}
+      paymentReview={paymentReview} paymentReviewCount={paymentReviewCount}
       from={from} until={until} filterError={dateFilter.error || null}
       deliveredReport={delivered ? { count: delivered._count, totalCents: delivered._sum.totalCents ?? 0, subtotalCents: delivered._sum.subtotalCents ?? 0, shippingCents: delivered._sum.shippingCents ?? 0 } : null}
       automation={{ ...reservationHealth(health, now), due, near }}

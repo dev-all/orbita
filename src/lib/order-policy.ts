@@ -52,6 +52,8 @@ export type CreateOrder = z.infer<typeof createOrderSchema>;
 const commandBase = { orderId: z.string().min(1).max(100), version: z.number().int().min(0), requestKey: z.uuid() };
 const reference = z.string().trim().min(6).max(80).regex(/^[A-Za-z0-9._:-]+$/, "Revisá la referencia de la operación.");
 export const orderCommandSchema = z.discriminatedUnion("action", [
+  z.object({ ...commandBase, action: z.literal("PAYMENT_REVIEWED"), note: z.string().trim().min(5).max(500),
+    verified: z.literal(true, { error: "Confirmá que revisaste y resolviste la incidencia en Mercado Pago." }) }).strict(),
   z.object({ ...commandBase, action: z.literal("PACK"), preparation: shipmentPreparationSchema }).strict(),
   z.object({ ...commandBase, action: z.literal("REOPEN"), confirmed: z.literal(true, { error: "Confirmá que el cliente quiere retomar la solicitud." }) }).strict(),
   z.object({ ...commandBase, action: z.literal("QUOTE"), shippingCents: money,
@@ -83,6 +85,7 @@ export function reservationExpired(expiresAt: Date | null, now = new Date()) {
   return !!expiresAt && expiresAt.getTime() <= now.getTime();
 }
 export function mayTransition(state: OrderState, action: OrderCommand["action"]) {
+  if (action === "PAYMENT_REVIEWED") return true;
   if (action === "PACK") return state === "AWAITING_SHIPPING";
   if (action === "REOPEN") return state === "EXPIRED";
   if (action === "QUOTE") return state === "AWAITING_SHIPPING";

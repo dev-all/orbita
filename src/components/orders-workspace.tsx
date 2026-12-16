@@ -24,12 +24,13 @@ function Status({ state }: { state: OrderSummary["status"] }) {
   return <span className={`order-status order-status--${state.toLowerCase()}`}>{orderLabels[state]}</span>;
 }
 
-export function OrdersWorkspace({ orders, detail, stats, refunds, options, allowDemo, showDemo, state, search, nextCursor, automation, urgent, from, until, filterError, deliveredReport }: {
+export function OrdersWorkspace({ orders, detail, stats, refunds, options, allowDemo, showDemo, state, search, nextCursor, automation, urgent, from, until, filterError, deliveredReport, paymentReview, paymentReviewCount }: {
   orders: OrderSummary[]; detail: OrderDetail | null; stats: Record<string, number>; refunds: number;
   options: OrderVariantOption[]; allowDemo: boolean; showDemo: boolean; state: string; search: string; nextCursor: string | null;
   urgent: boolean; automation: { healthy: boolean; lastSuccessAt: string | null; panelLastSuccessAt: string | null; due: number; near: number };
   from: string; until: string; filterError: string | null;
   deliveredReport: { count: number; totalCents: number; subtotalCents: number; shippingCents: number } | null;
+  paymentReview: boolean; paymentReviewCount: number;
 }) {
   const router = useRouter();
   const protection = useUnsavedNavigation();
@@ -50,7 +51,7 @@ export function OrdersWorkspace({ orders, detail, stats, refunds, options, allow
     return () => { window.clearTimeout(initial); window.clearInterval(interval); document.removeEventListener("visibilitychange", visible); };
   }, [poll]);
   const href = (changes: Record<string, string>) => {
-    const params = new URLSearchParams({ ...(urgent ? { urgente: "1" } : {}), ...(showDemo ? { demo: "1" } : {}), ...(state ? { estado: state } : {}), ...(search ? { q: search } : {}), ...(from ? { desde: from } : {}), ...(until ? { hasta: until } : {}), ...changes });
+    const params = new URLSearchParams({ ...(paymentReview ? { pagos: "revision" } : {}), ...(urgent ? { urgente: "1" } : {}), ...(showDemo ? { demo: "1" } : {}), ...(state ? { estado: state } : {}), ...(search ? { q: search } : {}), ...(from ? { desde: from } : {}), ...(until ? { hasta: until } : {}), ...changes });
     return `/admin/pedidos?${params}`;
   };
   return <section>
@@ -58,6 +59,7 @@ export function OrdersWorkspace({ orders, detail, stats, refunds, options, allow
       {automation.panelLastSuccessAt && <small>Última revisión desde el panel: {orderDate(automation.panelLastSuccessAt)}. Esta revisión funciona mientras el panel está abierto.</small>}</div>
     <p><Link className="text-button" href={urgent ? "/admin/pedidos" : "/admin/pedidos?urgente=1"}>{urgent ? "Ver todos los pedidos" : `Reservas próximas a vencer o vencidas (${automation.near + automation.due})`}</Link></p>
     {notice && <Notification notice={notice} onDismiss={dismiss} />}
+    {(paymentReviewCount > 0 || paymentReview) && <p className="order-warning"><Link href={href({ pagos: paymentReview ? "" : "revision", estado: "", urgente: "" })}>{paymentReview ? "Salir de la revisión de pagos" : `Pagos para revisar (${paymentReviewCount})`}</Link> · Comprobá las incidencias en Mercado Pago antes de preparar o devolver una compra.</p>}
     <div className="order-stats">
       {[{ label: "Por confirmar", value: (stats.PENDING ?? 0) + (stats.AWAITING_SHIPPING ?? 0), Icon: Clock }, { label: "Para preparar", value: (stats.PAID ?? 0) + (stats.PREPARING ?? 0), Icon: Package },
         { label: "En camino", value: stats.SHIPPED ?? 0, Icon: Package }, { label: "Entregados", value: stats.DELIVERED ?? 0, Icon: Check },
@@ -79,6 +81,7 @@ export function OrdersWorkspace({ orders, detail, stats, refunds, options, allow
         <div className="admin-product-controls orders-controls">
           <button type="button" className="button admin-create-button" disabled={creating} onClick={() => protection.navigate(() => { setCreating(true); dismiss(); })}><Plus size={18} aria-hidden="true" /> Nuevo pedido</button>
           <form action="/admin/pedidos" method="get">{urgent && <input type="hidden" name="urgente" value="1" />}
+            {paymentReview && <input type="hidden" name="pagos" value="revision" />}
             <label>Buscar número, cliente o teléfono<input name="q" defaultValue={search} maxLength={80} placeholder="Número o cliente" /></label>
             <label>Estado<select name="estado" defaultValue={state}><option value="">Todos los estados</option>{orderStatuses.map((status) => <option key={status} value={status}>{orderLabels[status]}</option>)}</select></label>
             <div className="order-date-filters"><label>Desde<input type="date" name="desde" defaultValue={from} /></label><label>Hasta<input type="date" name="hasta" defaultValue={until} /></label></div>
@@ -188,6 +191,7 @@ function NewOrder({ options, allowDemo, notify, onCreated, onCancel }: {
 }
 
 const actionLabels: Record<OrderCommand["action"], string> = {
+  PAYMENT_REVIEWED: "Registrar revisión de pago",
   PACK: "Preparar envío",
   REOPEN: "Retomar solicitud",
   QUOTE: "Confirmar envío",
@@ -204,6 +208,8 @@ function OrderInformation({ order, notify }: { order: OrderDetail; notify: (noti
   const feedback = useFormFeedback();
   const router = useRouter();
   const actions = (Object.keys(actionLabels) as OrderCommand["action"][]).filter((candidate) => candidate !== "PACK" && mayTransition(order.status, candidate) &&
+    (candidate !== "PAYMENT_REVIEWED" || order.delivery?.mercadoPagoAttention?.active === true) &&
+    (candidate !== "REASSIGN" || order.reservationStatus === "RELEASED") &&
     (candidate !== "REFUND" || order.refundPending) && (candidate !== "REOPEN" || !order.payments.length) && (candidate !== "PAY" || order.shippingQuoted));
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); if (!ready || busy || packageRefreshing || !action) return;
@@ -222,6 +228,7 @@ function OrderInformation({ order, notify }: { order: OrderDetail; notify: (noti
       : action === "PACK" ? { ...common, preparation }
       : action === "REOPEN" ? { ...common, confirmed: form.has("confirmed") }
       : action === "CANCEL" ? { ...common, note: form.get("note") }
+      : action === "PAYMENT_REVIEWED" ? { ...common, note: form.get("note"), verified: form.has("verified") }
       : action === "SHIP" ? { ...common, carrier: form.get("carrier"), trackingCode: form.get("trackingCode"), handedToCarrier: form.has("handedToCarrier") }
       : action === "DELIVER" ? { ...common, receivedBy: String(form.get("receivedBy") ?? ""), note: String(form.get("note") ?? ""), buyerReceiptConfirmed: form.has("buyerReceiptConfirmed") } : common;
     const parsed = orderCommandSchema.safeParse(data);
@@ -239,6 +246,7 @@ function OrderInformation({ order, notify }: { order: OrderDetail; notify: (noti
   return <article className="order-detail">
     <header><div><span className="eyebrow">{order.isDemo ? "PEDIDO DE PRUEBA" : order.channel === "WEB" ? "PEDIDO DE TIENDA" : "PEDIDO POR WHATSAPP"}</span><h2>{order.number}</h2><p>{orderDate(order.createdAt)}</p></div><Status state={order.status} /></header>
     <OrderCompletion order={order} />
+    {order.delivery?.mercadoPagoAttention?.active && <p className="order-warning" role="alert"><strong>Pago para revisar.</strong> {order.delivery.mercadoPagoAttention.message}</p>}
     {order.reservationStatus === "ACTIVE" && order.reservationExpiresAt && <div className="order-reservation"><Clock size={19} aria-hidden="true" /><span>Unidades reservadas hasta <strong>{orderDate(order.reservationExpiresAt)}</strong></span></div>}
     {!order.shippingQuoted && <p className="order-warning">El cliente creó la solicitud desde la tienda. Cotizá el envío y confirmá su importe con el cliente antes de registrar un pago.</p>}
     {!order.shippingQuoted && (order.delivery?.postalCodePending || !order.delivery?.postalCode) && <p className="order-warning">Código postal pendiente. Consultalo con el domicilio completo y registralo al confirmar el envío.</p>}
@@ -270,7 +278,7 @@ function OrderInformation({ order, notify }: { order: OrderDetail; notify: (noti
       <p>Una unidad · {order.packageSuggestion.sku}. En Confirmar envío ya encontrarás estos datos cargados.</p>
       {miCorreoPackageNotice([order.packageSuggestion.parcel]) && <p className="order-warning">{miCorreoPackageNotice([order.packageSuggestion.parcel])}</p>}
     </section>}
-    {order.status !== "DELIVERED" && <section className="order-operations"><h3>Próxima acción</h3>
+    {(order.status !== "DELIVERED" || order.delivery?.mercadoPagoAttention?.active) && <section className="order-operations"><h3>Próxima acción</h3>
       {!order.managed ? <p>Esta muestra es de solo lectura. Creá un pedido de prueba nuevo para comprobar reservas y estados.</p> : <>
         {!action && <div className="order-action-buttons">{actions.map((candidate) => <button key={candidate} type="button" className={candidate === "CANCEL" ? "order-danger-button" : "button"} onClick={() => { feedback.clear(); setCommandKey(crypto.randomUUID()); setAction(candidate); }}>{actionLabels[candidate]}</button>)}
           {!actions.length && <p>El pedido completó este circuito. Los cambios posteriores al despacho requieren gestionar una devolución.</p>}</div>}
@@ -285,6 +293,9 @@ function OrderInformation({ order, notify }: { order: OrderDetail; notify: (noti
             <ShippingCostFields feedback={feedback} /></>}
           {action === "REOPEN" && <><p>Se comprobarán precios y stock antes de reservar nuevamente. Si cambió un precio, será necesario crear una nueva solicitud con el cliente.</p><label className="order-check"><input type="checkbox" name="confirmed" {...feedback.attributes("confirmed")} required /> El cliente confirmó que quiere retomar la solicitud.</label></>}
           {action === "CANCEL" && <><p>Se liberarán las reservas o se restituirá el stock que aún no fue despachado. Si hubo pago, quedará una devolución pendiente.</p><label>Motivo de cancelación<textarea name="note" {...feedback.attributes("note")} required minLength={5} maxLength={500} rows={3} /></label></>}
+          {action === "PAYMENT_REVIEWED" && <><p>Resolvé primero la incidencia en Mercado Pago. Este registro deja constancia y no ejecuta devoluciones ni modifica stock.</p>
+            <label>Resultado y referencia de la revisión<textarea name="note" {...feedback.attributes("note")} required minLength={5} maxLength={500} rows={3} /></label>
+            <label className="order-check"><input type="checkbox" name="verified" {...feedback.attributes("verified")} required /> Verifiqué y resolví la incidencia en Mercado Pago.</label></>}
           {action === "SHIP" && <DispatchFields order={order} feedback={feedback} />}
           {action === "REASSIGN" && <p>Se comprobará el stock disponible y se descontarán las unidades para atender este pago tardío. Si falta algún artículo, la operación completa se rechazará.</p>}
           {action === "PREPARE" && <p>Confirmá que el pedido entra en preparación. El pago y la salida de stock ya quedaron registrados.</p>}
@@ -296,7 +307,7 @@ function OrderInformation({ order, notify }: { order: OrderDetail; notify: (noti
         </fieldset></form>}
       </>}
     </section>}
-    {!!order.payments.length && <section className="order-payments"><h3>Pagos registrados</h3>{order.payments.map((payment) => <p key={payment.reference}><strong>{payment.status === "REFUNDED" ? "Devuelto" : payment.status === "APPROVED" ? "Acreditado" : "Pendiente"}</strong> · {orderMoney(payment.amountCents)}<small>{payment.reference} · {payment.provider === "MERCADOPAGO_MANUAL" ? "Verificación manual" : payment.provider}</small></p>)}</section>}
+    {!!order.payments.length && <section className="order-payments"><h3>Pagos registrados</h3>{order.payments.map((payment) => <p key={payment.reference}><strong>{payment.status === "REFUNDED" ? "Devuelto" : payment.status === "APPROVED" ? "Acreditado" : "Pendiente"}</strong> · {orderMoney(payment.amountCents)}<small>{payment.reference} · {payment.provider === "MERCADOPAGO_MANUAL" ? "Verificación manual" : payment.provider === "MERCADOPAGO_ORDERS" ? "Mercado Pago · Verificación automática" : payment.provider}</small></p>)}</section>}
     <section className="order-timeline"><h3>Historial</h3>{order.events.length ? <ol>{order.events.map((event) => <li key={event.id}><div><strong>{orderEventLabels[event.action] ?? orderLabels[event.toStatus]}</strong><time dateTime={event.createdAt}>{orderDate(event.createdAt)}</time></div><p>{event.note}</p><small>{event.system ? "Sistema" : "Administración"}</small></li>)}</ol> : <p>Este pedido no tiene eventos operativos registrados.</p>}</section>
   </article>;
 }

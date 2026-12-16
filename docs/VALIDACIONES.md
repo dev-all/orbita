@@ -1,5 +1,22 @@
 # Estado técnico y validaciones
 
+## Mercado Pago con Orders — 15 de diciembre de 2026
+
+Se implementó el enlace del total confirmado desde el comprobante, el receptor de notificaciones firmadas y la conciliación automática contra la API de Mercado Pago. El modo inicial es disabled; test confirma entregas firmadas sin acceder a la base comercial. Producción requiere configuración explícita, credenciales reales e identidad de aplicación/vendedor. No se activaron cobros comerciales ni se publicaron estos cambios desde esta sesión.
+
+Comprobaciones realizadas:
+
+- `npm test`: 109 aprobadas, 0 fallos. Reglas comerciales, firma, importes, cuenta/aplicación/moneda, redirección, renderizado del comprobante y controles de entrega conservados.
+- `npm run payments:emulate`: aprobado. Transacciones serializadas en memoria para acreditación, repetición concurrente, reserva vencida, pago de un enlace anterior después de retomar una reserva, inventario inconsistente, fallo transaccional con rollback, comparación con pago manual, devolución para revisión, preparación de enlace con clave y cuerpo estables, privacidad del comprobante y rutas HTTP reales ejecutadas con base vacía/red bloqueada. Los últimos casos se repitieron después de los ajustes correspondientes.
+- `npm run typecheck`: aprobado durante la implementación. TypeScript también se verificó en las compilaciones de la aplicación.
+- `npm run lint`: aprobado sin advertencias. Tras los últimos ajustes se verificaron también los archivos modificados de forma dirigida, sin errores.
+- `npm run payments:check`: lectura local inicial en disabled; las dos claves y los IDs no estaban completados en esta PC. No muestra sus valores, no consulta Mercado Pago y no se conecta a PostgreSQL.
+- `npm run build`: aprobado con las fuentes finales, incluida la última revisión de reserva/enlace y cancelación de la solicitud del botón al abandonar el comprobante. TypeScript aprobado y standalone generado con la ruta `/api/checkout/orders/[token]/payment` y el nuevo Webhook.
+- Dependencias y lockfile consistentes; no se agregaron paquetes ni migraciones.
+- `npm run test:admin:http`: aprobado al repetir la comprobación. Ingreso anónimo 200 en 3233 ms, pedidos protegidos 200 en 6800 ms, redirecciones de Clerk correctas y vuelta anónima en 3263 ms. Un intento anterior agotó los 45 segundos de espera de salud; no se reprodujo: un arranque diagnóstico respondió 200 en 4022 ms y la ejecución completa posterior terminó correctamente. La causa de ese primer timeout no quedó determinada; no se cambiaron plazos ni configuración para ocultarlo. No se inició sesión con Google ni se consultaron pedidos comerciales.
+
+Las simulaciones no crean pedidos ficticios, pagos, reservas ni movimientos en producción. No se validó una credencial real contra Mercado Pago ni se creó una order externa o un cobro. Tampoco acreditan el recorrido con un comprador real, el envío firmado desde el panel del proveedor o la publicación en Vercel. Procedimiento en [Pruebas de Mercado Pago](PRUEBAS_MERCADO_PAGO.md).
+
 ## Gestión y cierre de pedidos — 7 de diciembre de 2026
 
 Se implementaron vistas y métricas de entregados, fechas de recepción en día argentino, cierre con hitos y constancia manual, confirmación conjunta de paquete/servicio/costo, distinción despacho/recepción y validación expresa del costo cero. Se conserva la base de producción actual por decisión del titular; no se crearon bases paralelas ni fixtures comerciales.

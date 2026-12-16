@@ -2,11 +2,17 @@
 
 Actualizado: **7 de diciembre de 2026**. Se utiliza la base de producción actual. No se necesita otra base ni claves de Correo Argentino.
 
+**Decisión vigente del titular — 11/12/2026:** la liberación se considera validada para esta etapa. Se observaron ejecuciones programadas correctas y un pedido liberado; los intervalos prolongados se reevaluarán al pasar al VPS (P10). Se mantiene GitHub Actions ahora, sin cambio de programador. Las comprobaciones de frecuencia de esta guía se conservan para consulta y no bloquean el próximo módulo de pagos.
+
 ## Estado comprobado
 
-La consulta sin autorización a `https://shop-orbita.vercel.app/api/internal/reservations/expire` respondió **503, proceso sin configurar**. No se enviaron credenciales ni se modificaron reservas. El archivo `.github/workflows/reservations.yml` queda preparado, pero eso no acredita su publicación o activación.
+El titular informó el **7 de diciembre de 2026** que completó las configuraciones de esta guía. Queda por acreditar una ejecución programada correcta con el panel cerrado; la configuración informada no sustituye esa comprobación.
+
+Como antecedente, **antes de esa configuración**, la consulta sin autorización a `https://shop-orbita.vercel.app/api/internal/reservations/expire` respondió 503, proceso sin configurar. Ese resultado no describe el estado posterior a los cambios del titular. No se inspeccionaron secretos ni se modificaron reservas durante esta actualización documental.
 
 ## Configuración
+
+Si ya completaste la configuración, continuá con [Verificación manual desde el navegador](VERIFICACION_MANUAL_RESERVAS.md): observación del horario en GitHub, cotejo en Órbita y planilla de evidencia, sin pedidos ficticios.
 
 1. Generá un secreto aleatorio en PowerShell. Este comando lo deja en el portapapeles sin mostrarlo:
 
@@ -45,5 +51,13 @@ GitHub puede demorar u omitir ejecuciones y deshabilita los horarios de reposito
 Las llamadas también consumen ejecuciones de Vercel y actividad de Neon. Consultar cada cinco minutos puede mantener el cómputo de la base activo: revisar esas cuotas al habilitarlo y ajustar el plan según uso real.
 
 Vercel Cron en Hobby admite una ejecución diaria, insuficiente para reservas de horas. Para mayor garantía, se puede trasladar esta misma llamada a un programador dedicado o al VPS. No es necesario cambiar la base de datos.
+
+## Actividad pendiente P10: traslado al VPS
+
+Registrada en el Gantt y en el trabajo posterior de la [guía central](../GUIA_CENTRAL.md). **Estado: pendiente; se realizará al preparar el VPS, sin fecha comprometida.** No es un requisito para continuar utilizando GitHub Actions ahora.
+
+Al disponer del VPS, elegir un único proceso principal: el servicio `reservation-worker` ya incluido en Docker Compose si se despliega la aplicación allí, o un programador del VPS que invoque el endpoint protegido si la tienda permanece en Vercel. Conservar la misma base de producción y los plazos configurados.
+
+La actividad incluye arranque tras reinicios, recuperación ante fallos, logs, monitoreo, comprobación con el panel cerrado y cambio desde GitHub Actions. Desactivar la programación anterior solo después de verificar la nueva. Procedimiento y criterios de aceptación en [Reservas en VPS (P10)](DESPLIEGUE_DOCKER.md#reservas-en-vps-p10).
 
 Fuentes: [límites de Vercel Cron](https://vercel.com/docs/schedules/cron-jobs/usage-and-pricing), [horarios de GitHub Actions](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule).

@@ -61,6 +61,8 @@ Con claves de Correo pendientes, las tarifas se acuerdan manualmente. La consult
 
 ## 5. Reservas con el panel cerrado
 
+Para verificarlo únicamente desde los sitios web, seguí [Verificación manual de reservas](VERIFICACION_MANUAL_RESERVAS.md). Incluye enlaces, pasos para distinguir ejecuciones programadas de manuales, resultados esperados y una planilla para registrar la evidencia.
+
 Seguí [Activar reservas automáticas](RESERVAS_AUTOMATICAS.md). El proceso preparado necesita el mismo CRON_SECRET en GitHub y Vercel; publicar el archivo no significa que esté activo.
 
 El panel diferencia la revisión automática de la revisión al abrirlo. Comprobá una ejecución programada con el panel cerrado antes de dar por resuelto este punto. No fabriques reservas para esta comprobación: una ejecución sin vencidas también deja señal de salud.

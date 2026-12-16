@@ -120,7 +120,9 @@ CORREO_API_USERNAME
 CORREO_API_PASSWORD
 ```
 
-El cobro automático con Mercado Pago y la cotización automática de Correo Argentino todavía requieren implementación y validación. Completar estas variables por sí solo no activa las integraciones. El endpoint de Mercado Pago actual informa que la integración está pendiente.
+Actualización de pagos del **15/12/2026**: el receptor y el flujo de Orders están implementados en las fuentes locales. La publicación debe respetar `MERCADOPAGO_ENV=disabled` hasta completar la configuración; `test` valida entregas firmadas sin modificar pedidos comerciales. La habilitación comercial requiere `production`, claves reales e IDs `MERCADOPAGO_APPLICATION_ID` / `MERCADOPAGO_SELLER_ID` verificados. Seguir [Pruebas de Mercado Pago](docs/PRUEBAS_MERCADO_PAGO.md) antes de cambiar el modo. El modo de Mercado Pago es independiente del alcance Production/Preview de las variables de Vercel.
+
+Mercado Pago requiere publicar y homologar el código nuevo antes de habilitar cobros comerciales. La cotización automática de Correo sigue pendiente de accesos y validación. Completar claves por sí solo no acredita que alguna integración esté operativa.
 
 ## 6. Obtener las claves de Clerk
 

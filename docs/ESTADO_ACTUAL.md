@@ -1,6 +1,6 @@
 # Órbita — estado y continuidad
 
-Fecha de corte: **7 de diciembre de 2026**, Argentina. Incluye optimizaciones de gestión y cierre de pedidos; consultar Git y Vercel para conocer su publicación efectiva.
+Fecha de corte: **15 de diciembre de 2026**, Argentina. Incluye la integración local de pagos; consultar Git y Vercel para conocer su publicación efectiva.
 
 ## Decisión y cambios vigentes de esta etapa
 
@@ -9,7 +9,12 @@ Fecha de corte: **7 de diciembre de 2026**, Argentina. Incluye optimizaciones de
 - Cierre: fechas de creación, registro de pago, despacho y recepción, transportista, seguimiento y constancia manual. Datos anteriores conservados, sin recategorizar pedidos ni movimientos de stock.
 - Confirmar envío integra origen, CP, bultos, servicio y costo en una sola transacción. Precarga una unidad, conserva preparaciones anteriores y mantiene armado manual para varias. No hay un paso PACK obligatorio en la interfaz.
 - Servicio explícito Correo Argentino/reparto local/otro. Despachar deja En camino; Entregado requiere confirmar recepción por el comprador. Costo cero exige confirmación y motivo.
-- Reservas: workflow GitHub Actions preparado y guía [RESERVAS_AUTOMATICAS.md](RESERVAS_AUTOMATICAS.md). **Activación pendiente** de secreto en Vercel/GitHub, publicación y comprobación de una ejecución programada. El endpoint de producción respondió 503 sin configurar durante esta revisión. No confundir una revisión desde el panel con un proceso independiente.
+- **Reservas aceptadas para la primera etapa (11/12/2026).** Las imágenes y la consulta de GitHub acreditaron ejecuciones programadas con el paso de revisión correcto; el historial del pedido muestra la liberación. El titular acepta el funcionamiento actual y posterga la evaluación/corrección de los intervalos hasta pasar al VPS. No se cambia ahora de programador ni se amplían los plazos para ocultar retrasos. La aceptación funcional no acredita una frecuencia de cinco minutos.
+- **P10 pendiente para VPS:** trasladar la revisión de reservas a un proceso supervisado, con arranque tras reinicios, logs, monitoreo y cambio desde GitHub Actions después de validarlo. Conserva la base de producción actual. Registrado en la guía central y en [Docker/VPS](DESPLIEGUE_DOCKER.md#reservas-en-vps-p10); no se ejecuta ahora.
+- La [verificación manual de reservas](VERIFICACION_MANUAL_RESERVAS.md) se conserva como procedimiento de consulta y para reevaluar la frecuencia en el VPS; su exigencia de periodicidad no bloquea la continuidad actual por decisión del titular.
+- **Siguiente validación:** completar las claves locales de Mercado Pago y verificar el envío firmado en modo test después de publicar, antes de homologar y habilitar producción. El código ya permite pagar el total después de confirmar el envío manualmente; no depende de las claves de Correo, que siguen pendientes de respuesta. Las pruebas no deben crear pedidos ficticios en la base de producción.
+- El titular obtuvo las claves de Mercado Pago y configuró el evento Order. En la comprobación local de esta etapa aún no estaban completadas las dos variables en esta PC. [Pruebas y configuración](PRUEBAS_MERCADO_PAGO.md) explica `MERCADOPAGO_ENV=test`, firma y Access Token: los envíos de prueba no consultan ni modifican pedidos comerciales.
+- **Mercado Pago implementado localmente:** Orders API, enlace desde comprobante tras confirmar envío, clave estable para reintentos, verificación de firma y consulta al proveedor antes de acreditar, registro transaccional e idempotente de pago/stock. Pagos tardíos e inconsistencias quedan para revisión; devoluciones y contracargos siguen como operación manual con aviso. Sin migraciones ni nuevos paquetes. El modo predeterminado es disabled; prueba no habilita cobros en pedidos comerciales. Producción requiere credenciales reales, IDs de aplicación/vendedor y homologación previa.
 - No se requieren migraciones para esta etapa. Correo sigue pendiente de claves y homologación. Los pagos continúan registrándose manualmente tras verificarlos en Mercado Pago.
 
 Este documento resume las decisiones vigentes. Los apartados antiguos de la guía central y del registro de validaciones conservan el historial; si describen otro comportamiento, tomar como referencia este resumen y el código actual.
@@ -76,7 +81,7 @@ El proceso local `npm run orders:watch` deja de funcionar al apagar la PC. Exist
 1. **Accesos Correo solicitados por el titular; pendientes de entrega.** Existe adaptador MiCorreo de token/tarifas a domicilio y emulación aislada sin claves. No hubo consultas reales ni homologación. Completar ambiente, usuario/contraseña de integración y `customerId`; si entregan PAQ.AR, API-Key/acuerdo y protocolo son distintos. No se inspeccionaron secretos de Vercel.
 2. **Paquetes y despacho — integrado en Confirmar envío.** Una unidad precarga el paquete; varias mantienen armado manual. Origen, CP, bultos, servicio y costo se guardan juntos; confirmar renueva la reserva. Actualizar desde el producto por sí solo no guarda ni modifica importes o stock. Los límites de MiCorreo generan avisos aun sin claves.
 3. **Cotizador — consulta administrativa preparada.** Consultar tarifa de Correo valida vigencia y muestra el importe para acordarlo manualmente. Sin accesos queda deshabilitado. Falta persistir servicio/evidencia y aplicar una tarifa vigente vinculada a origen, destino y paquete; luego automatizar checkout. Ver [instructivo de integración y emulación](INTEGRACION_CORREO.md).
-4. **Mercado Pago automático.** Implementar creación/conciliación de pagos y webhooks autenticados e idempotentes. `/api/webhooks/mercadopago` todavía responde 503 deliberadamente; el registro del panel no ejecuta cobros.
+4. **Mercado Pago automático — código local implementado.** Completar variables, publicar, validar el Webhook firmado en test y homologar antes de production. La ruta nueva responde 503 si está deshabilitada o sin configurar; en test acepta notificaciones firmadas sin escribir en pedidos comerciales. El registro manual del panel continúa sin ejecutar cobros. Ver [pruebas de pagos](PRUEBAS_MERCADO_PAGO.md).
 5. **Operación de producción.** Comprobar programador de reservas, backups/restauración, monitoreo, facturación, comunicaciones transaccionales y políticas comerciales. Completar/confirmar estos puntos antes de ampliar ventas.
 6. **Mejoras posteriores.** Integración de Mercado Libre, campañas administrables y ampliaciones del catálogo/negocio según prioridad del titular. La asignación automática de CPA requiere evaluar el servicio específico de Correo; no asumir que MiCorreo lo calcula.
 
@@ -87,6 +92,8 @@ Texto sugerido para la solicitud:
 > Ya tengo cuenta MiCorreo y necesito integrar mi ecommerce Órbita, desarrollado en Next.js, para cotizar envíos por API. Solicito credenciales de QA y producción, documentación vigente e indicaciones para obtener el customerId.
 
 ## Verificación actual — 7 de diciembre de 2026
+
+**Actualización de pagos — 15/12/2026:** suite de 109 pruebas aprobada y emulación repetida tras los últimos ajustes de pago/stock/reserva. Lint aprobado; build final con TypeScript y standalone aprobado. Las rutas de prueba se verificaron en memoria con base vacía y red bloqueada. Falta verificar credenciales y envío real desde Mercado Pago después de publicar; no se activaron cobros comerciales ni se ejecutaron migraciones. Detalle en [VALIDACIONES.md](VALIDACIONES.md).
 
 **Resultado final de esta optimización:** 100 pruebas aprobadas; ESLint sin advertencias, build y comprobación de acceso anónimo HTTP aprobados. Servicio de pedidos verificado con transacciones simuladas; consulta de producción confirma que el entregado anterior conserva versión, importe, pago y eventos. No hubo migraciones ni escrituras de prueba. Detalle en [VALIDACIONES.md](VALIDACIONES.md). Los puntos siguientes conservan el antecedente de la entrega anterior.
 

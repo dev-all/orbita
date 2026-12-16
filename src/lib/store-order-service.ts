@@ -4,6 +4,7 @@ import type { PrismaClient } from "@/generated/prisma/client";
 import { createManagedOrder, OrderError } from "./order-service";
 import { type StoreOrder, accessTokenSchema } from "./store-order-policy";
 import { initialReservationMinutes } from "./reservation-config";
+import { onlinePaymentsEnabled } from "./mercadopago-config";
 export const accessHash = (value: string) => createHash("sha256").update(value).digest("hex");
 export async function createStoreOrder(db: PrismaClient, data: StoreOrder) {
   return createManagedOrder(db, { requestKey: data.requestKey, isDemo: false,
@@ -17,9 +18,15 @@ export async function storeOrderReceipt(db: PrismaClient, token: string) {
   const order = await db.order.findUnique({ where: { publicTokenHash: accessHash(token) }, select: {
     number: true, status: true, shippingQuoted: true, subtotalCents: true, shippingCents: true, totalCents: true,
     reservationExpiresAt: true, reservationStatus: true, carrier: true, trackingCode: true,
+    deliveryAddress: true, payments: { where: { status: { in: ["APPROVED", "REFUNDED"] } }, select: { status: true } },
     items: { select: { productName: true, color: true, variantLabel: true, quantity: true, unitPriceCents: true } },
   } });
-  return order ? { ...order, reservationExpiresAt: order.reservationExpiresAt?.toISOString() ?? null } : null;
+  if (!order) return null;
+  const { deliveryAddress, payments, ...publicOrder } = order;
+  const attention = (deliveryAddress as { mercadoPagoAttention?: { active?: boolean } } | null)?.mercadoPagoAttention;
+  return { ...publicOrder, reservationExpiresAt: order.reservationExpiresAt?.toISOString() ?? null,
+    canPayOnline: onlinePaymentsEnabled() && order.status === "PENDING" && order.shippingQuoted && order.reservationStatus === "ACTIVE" &&
+      !attention?.active && payments.length === 0 && !!order.reservationExpiresAt && order.reservationExpiresAt.getTime() > Date.now() + 120000 };
 }
 export type StoreReceipt = NonNullable<Awaited<ReturnType<typeof storeOrderReceipt>>>;
 export async function limitCheckout(db: PrismaClient, key: string, now = new Date(), maximum = 5) {

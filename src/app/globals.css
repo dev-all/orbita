@@ -2548,6 +2548,10 @@ th {
 .order-stats strong { font-size: 26px; font-weight: 500; }
 .order-stats span { grid-column: 1 / -1; font-size: 12px; color: var(--muted); }
 .order-view-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 18px; }
+.receipt-payment { display: grid; gap: 14px; padding: 22px; margin-block: 24px; border: 1px solid var(--line); border-radius: 12px; background: #f2f7f4; }
+.receipt-payment > p { margin: 0; }
+.receipt-payment small { color: var(--muted); line-height: 1.6; }
+.receipt-payment .button { width: 100%; justify-content: center; min-height: 48px; }
 .order-view-tabs a { padding: 10px 18px; border: 1px solid var(--line); border-radius: 24px; font-size: 13px; }
 .order-view-tabs a[aria-current="page"] { background: var(--teal); color: white; border-color: var(--teal); }
 .delivered-report, .order-completion { padding: 20px; border: 1px solid #c8ded4; border-radius: 12px; background: #f2f7f4; margin: 18px 0; }

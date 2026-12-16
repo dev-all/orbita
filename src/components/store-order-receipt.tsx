@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import type { StoreReceipt } from "@/lib/store-order-service";
 import { orderDate, orderMoney } from "@/lib/order-view";
 import { orderLabels } from "@/lib/order-policy";
+import { OrderPaymentButton } from "./order-payment-button";
 export function StoreOrderReceipt({ initial, token }: { initial: StoreReceipt; token: string }) {
   const [order, setOrder] = useState(initial); const [offline, setOffline] = useState(false);
   useEffect(() => {
@@ -12,7 +13,7 @@ export function StoreOrderReceipt({ initial, token }: { initial: StoreReceipt; t
       try { const response = await fetch(`/api/checkout/orders/${token}`, { cache: "no-store", signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]) });
         if (!response.ok) throw new Error(); const result = await response.json(); setOrder(result.order); setOffline(false);
       } catch { if (!controller.signal.aborted) setOffline(true); } };
-    const interval = window.setInterval(() => void poll(), 30000);
+    void poll(); const interval = window.setInterval(() => void poll(), 30000);
     const visible = () => void poll(); window.addEventListener("focus", visible); document.addEventListener("visibilitychange", visible);
     return () => { controller.abort(); window.clearInterval(interval); window.removeEventListener("focus", visible); document.removeEventListener("visibilitychange", visible); };
   }, [token]);
@@ -26,6 +27,7 @@ export function StoreOrderReceipt({ initial, token }: { initial: StoreReceipt; t
     <div className="order-totals"><p><span>Productos</span><strong>{orderMoney(order.subtotalCents)}</strong></p><p><span>Envío</span><strong>{order.shippingQuoted ? orderMoney(order.shippingCents) : "A cotizar"}</strong></p>
       <p><span>{order.shippingQuoted ? "Total acordado" : "Subtotal de productos"}</span><strong>{orderMoney(order.shippingQuoted ? order.totalCents : order.subtotalCents)}</strong></p></div>
     {order.carrier && <p>Entrega: {order.carrier}{order.trackingCode ? ` · Seguimiento: ${order.trackingCode}` : ""}</p>}
-    <p className="summary-hint">Conservá este enlace privado para consultar el estado. No se realizó un cobro automático.</p><Link className="button" href="/#catalogo">Volver a la tienda</Link>
+    {order.canPayOnline && <OrderPaymentButton token={token} />}
+    <p className="summary-hint">Conservá este enlace privado para consultar tu compra y las actualizaciones de su estado.</p><Link className="button" href="/#catalogo">Volver a la tienda</Link>
   </main>;
 }

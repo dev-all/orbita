@@ -115,6 +115,44 @@ La instalación del motor, reglas de firewall y configuración de SSH modifican 
 
 No ejecutar `prisma migrate dev`, `db push` ni el seed de muestra en producción. Si una migración falla, diagnosticar antes de repetirla o iniciar la aplicación nueva.
 
+## Reservas en VPS (P10)
+
+**Actividad pendiente**, vinculada al Gantt de la [guía central](../GUIA_CENTRAL.md). Se ejecutará cuando se disponga del VPS y se prepare su despliegue; este documento no inicia servicios ni cambia la programación actual.
+
+Objetivo: revisar vencimientos aunque el panel y las computadoras del equipo estén cerrados. Mantener la **base de producción actual de Neon**, sin instalar otra base para esta actividad. No cambiar los plazos comerciales de reserva como parte del traslado.
+
+### Elegir el proceso
+
+- **Aplicación en el VPS:** utilizar el servicio `reservation-worker` ya definido en `compose.yaml`. Ejecuta el proceso existente cada 60 segundos, utiliza la conexión de producción del entorno y registra su salud como `reservations:worker`. No necesita llamar al endpoint HTTP ni utilizar `CRON_SECRET` para esa conexión directa.
+- **Aplicación todavía en Vercel:** el VPS puede actuar solo como programador y llamar por HTTPS a `/api/internal/reservations/expire`, con `Authorization: Bearer <CRON_SECRET>`. Preparar un temporizador supervisado según el sistema elegido, inicialmente cada cinco minutos. Guardar el secreto en un archivo de entorno protegido, nunca en Git, argumentos de cron, logs ni URL. Esta variante registra su salud como `reservations:cron`.
+
+Elegir una variante como proceso principal. Los comandos concretos del temporizador se definirán cuando se conozca el sistema del VPS.
+
+### Activación prevista con Docker Compose
+
+Ejecutar **en el futuro VPS**, desde la carpeta del proyecto, después de revisar su `.env.local` y comprobar que apunta a la base de producción existente:
+
+```sh
+docker compose --profile workers build reservation-worker
+docker compose --profile workers up -d reservation-worker
+docker compose --profile workers ps
+docker compose --profile workers logs --tail 100 reservation-worker
+```
+
+El servicio ya define `restart: unless-stopped`. Verificar además que Docker arranque con el sistema. Una detención manual del contenedor no se corrige con esa política por sí sola; el procedimiento operativo debe contemplar cómo volver a iniciarlo.
+
+### Criterios de aceptación y cambio de programador
+
+1. Confirmar la conexión de producción sin mostrar secretos. No ejecutar seeds, resets, fixtures ni migraciones para habilitar este proceso.
+2. Verificar que el servicio quede activo y que registre una ejecución correcta; si no hay reservas vencidas, igualmente debe actualizar su señal de salud.
+3. Cerrar el panel y comprobar otra ejecución por los logs o mediante una lectura del registro de salud. Después, verificar el indicador de ejecución automática en Pedidos, distinguiéndolo de la revisión desde el panel.
+4. Comprobar arranque y recuperación después de reiniciar el VPS en una ventana operativa acordada. No reiniciar producción como prueba improvisada ni crear pedidos ficticios.
+5. Verificar que los logs no expongan datos de clientes ni claves y definir quién atiende fallos o ausencia de ejecuciones.
+6. Solo después de validar el nuevo proceso, cambiar `RESERVATION_CRON_ENABLED` a `false` en las variables de GitHub Actions. Esperar que termine cualquier ejecución ya iniciada. El workflow seguirá permitiendo una ejecución manual, por lo que su uso quedará reservado a recuperación controlada.
+7. Si falla el traslado, detener el nuevo proceso y reactivar la programación anterior con `RESERVATION_CRON_ENABLED=true`. Comprobar una ejecución correcta antes de cerrar la incidencia.
+
+Registrar fecha, variante elegida y evidencia de estas comprobaciones en [estado actual](ESTADO_ACTUAL.md) y [validaciones](VALIDACIONES.md). Hasta completar esos puntos, **P10 sigue pendiente**. La configuración actual de GitHub Actions se conserva mientras se prepara el traslado; ver [reservas automáticas](RESERVAS_AUTOMATICAS.md).
+
 ## Backups y recuperación
 
 Guardar los backups de PostgreSQL fuera del VPS, cifrados y con acceso limitado. Un volumen Docker conserva datos ante reinicios, pero no es un backup. La frecuencia y retención deben elegirse según las ventas y la pérdida máxima de datos aceptable. Probar restauración en una base aislada antes de operar.

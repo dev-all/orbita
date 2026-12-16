@@ -7,7 +7,7 @@ export const checkoutCustomerSchema = createOrderSchema.shape.customer.extend({
   name: checkoutNameSchema, dni: checkoutDniSchema, email: checkoutEmailSchema,
 });
 export const accessTokenSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
-export const checkoutDeliverySchema = createOrderSchema.shape.delivery.omit({ shippingConfirmed: true, method: true, shippingOriginId: true }).extend({
+export const checkoutDeliverySchema = createOrderSchema.shape.delivery.omit({ shippingConfirmed: true, method: true, shippingOriginId: true, shippingService: true }).extend({
   postalCode: z.string().trim().toUpperCase().max(8), postalCodePending: z.boolean().default(false),
   addressReview: z.preprocess((value) => value === "" || value == null ? undefined : value, addressReviewSchema.default("CUSTOMER_ENTERED")),
 }).superRefine((delivery, ctx) => {
