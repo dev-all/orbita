@@ -66,7 +66,7 @@ function withIntent(order = fixture()) {
   return order;
 }
 function signedRequest(live = false, dataId = id) {
-  const ts = "1797336000000"; const signature = createHmac("sha256", config.webhookSecret).update(`id:${id.toLowerCase()};request-id:request-1;ts:${ts};`).digest("hex");
+  const ts = "1797336000000"; const signature = createHmac("sha256", config.webhookSecret).update(`id:${id};request-id:request-1;ts:${ts};`).digest("hex");
   return new Request(`https://shop-orbita.vercel.app/api/webhooks/mercadopago?data.id=${id}&type=order`, { method: "POST",
     headers: { "Content-Type": "application/json", "x-request-id": "request-1", "x-signature": `ts=${ts},v1=${signature}` },
     body: JSON.stringify({ type: "order", action: "order.processed", live_mode: live, application_id: "123", user_id: "456", data: { id: dataId } }) });

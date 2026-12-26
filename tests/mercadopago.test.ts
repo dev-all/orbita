@@ -29,9 +29,26 @@ test("importes no admiten redondeos, exponentes ni cantidades negativas", () => 
   assert.equal(paymentCents("110.25"), 11025); assert.equal(paymentCents("0.01"), 1);
   for (const value of ["1e3", "-1", "1.234", " 1", "99999999", "NaN"]) assert.throws(() => paymentCents(value));
 });
+test("firma de Orders conserva mayúsculas según el manifiesto del SDK oficial", () => {
+  // Fixed public fixture: not produced by the application helper or a real credential.
+  // SDK contract: https://github.com/mercadopago/sdk-nodejs/blob/master/src/utils/webhook/index.ts
+  const fixtureId = "ORDTST01M4V4VSXCTN8ZN1FJ02KKMFGE";
+  const secret = "PUBLIC-INTEROPERABILITY-FIXTURE";
+  const headers = new Headers({ "x-request-id": "official-case-fixture",
+    "x-signature": "ts=1797336000000,v1=abdfd5415112f542c6e281e3383ca1ad75d6babaff7644edd86d1233f85a7e38" });
+  const query = new URLSearchParams({ "data.id": fixtureId, type: "order" });
+  assert.equal(validMercadoPagoSignature(headers, query, secret), true);
+  const changedCase = new URLSearchParams({ "data.id": fixtureId.replace("TST", "Tst"), type: "order" });
+  assert.equal(validMercadoPagoSignature(headers, changedCase, secret), false);
+  const lowerCaseHash = createHmac("sha256", secret).update("id:ordtst01m4v4vsxctn8zn1fj02kkmfge;request-id:official-case-fixture;ts:1797336000000;").digest("hex");
+  const incorrectlyNormalized = new Headers(headers);
+  incorrectlyNormalized.set("x-signature", `ts=1797336000000,v1=${lowerCaseHash}`);
+  assert.equal(validMercadoPagoSignature(incorrectlyNormalized, query, secret), false);
+});
+
 test("firma vincula ID de URL, request ID y timestamp y rechaza parámetros ambiguos", () => {
   const query = new URLSearchParams({ "data.id": id, type: "order" }); const ts = "1797336000000";
-  const signature = createHmac("sha256", config.webhookSecret).update(`id:${id.toLowerCase()};request-id:request-1;ts:${ts};`).digest("hex");
+  const signature = createHmac("sha256", config.webhookSecret).update(`id:${id};request-id:request-1;ts:${ts};`).digest("hex");
   const headers = new Headers({ "x-request-id": "request-1", "x-signature": `ts=${ts},v1=${signature}` });
   assert.equal(validMercadoPagoSignature(headers, query, config.webhookSecret), true);
   assert.equal(mercadoPagoSignatureIssue(headers, query, config.webhookSecret), null);

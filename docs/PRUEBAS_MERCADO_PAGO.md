@@ -87,7 +87,11 @@ Este resultado comprueba la entrega y la firma; **no confirma un pago ni valida 
 
 El Data ID `20261226` es rechazado por el formato de Orders. Para una simulación de entrega, la documentación oficial muestra `ORDTST01M4V4VSXCTN8ZN1FJ02KKMFGE`. Ese identificador de ejemplo no acredita un pedido de la tienda ni debe usarse para procesar un pago real.
 
-Se comprobó una entrega no real firmada desde esta PC contra el receptor publicado: **HTTP 200**, `received=true`, `test=true`, `applied=false`, en 704 ms. Esto acredita conectividad y que el secreto local coincide con el servidor publicado. No demuestra que sea el secreto de la aplicación/entorno elegidos en el panel de Mercado Pago. El envío desde ese panel todavía falla según las capturas y su causa exacta no está confirmada.
+Se comprobó una entrega no real firmada desde esta PC contra el receptor publicado: **HTTP 200**, `received=true`, `test=true`, `applied=false`, en 704 ms. Esto acreditó conectividad y que el secreto local coincidía con el servidor publicado. Esa comprobación usaba la misma conversión a minúsculas del receptor anterior, por lo que **no acreditó interoperabilidad con Mercado Pago**. No demuestra que sea el secreto de la aplicación/entorno elegidos en el panel.
+
+Los registros posteriores identificaron primero `INVALID_DATA_ID` y, tras corregir el ID, `SIGNATURE_MISMATCH`. Se encontró y corrigió un error del receptor: convertía `data.id` a minúsculas antes de calcular HMAC. El [SDK oficial de Node](https://github.com/mercadopago/sdk-nodejs/blob/master/src/utils/webhook/index.ts) conserva exactamente las mayúsculas/minúsculas recibidas; Mercado Pago documentó la misma corrección en [su SDK de PHP](https://github.com/mercadopago/sdk-php/pull/621). Ahora se conserva el ID original, sin aceptar variantes alternativas de la firma. Un fixture público fijo con ID `ORDTST…` reprodujo el rechazo antes de corregirlo y es aceptado después; una firma calculada con el ID convertido sigue siendo rechazada.
+
+**Publicar esta corrección y repetir la simulación antes de cambiar claves.** Mantener `MERCADOPAGO_ENV=test` y usar el Data ID `ORDTST01M4V4VSXCTN8ZN1FJ02KKMFGE` completo. La recepción desde el simulador sigue pendiente de comprobar después del despliegue; una diferencia adicional de secreto sigue siendo posible y solo se revisará si persiste `SIGNATURE_MISMATCH` con la versión corregida.
 
 El receptor ahora genera un registro JSON con `event: "mercadopago.webhook"`, `status`, `reason` y `traceId`. El identificador también se devuelve en el encabezado `X-Orbita-Trace-Id`. No registra firma, claves, cuerpo, URL completa, identificadores de pago ni datos del cliente. **Estos diagnósticos nuevos requieren publicar este cambio y esperar Ready** antes de repetir la simulación.
 
@@ -104,14 +108,14 @@ Si no aparece el registro, buscar primero la solicitud POST por su ruta y hora e
 | `MISSING_DATA_ID` / `INVALID_DATA_ID` | Falta `data.id` en la URL o no cumple el formato `ORD…`; comparar el envío real con Orders |
 | `MISSING_REQUEST_ID` / `INVALID_REQUEST_ID` | Falta o no es válido el encabezado `x-request-id` |
 | `MISSING_SIGNATURE` / `INVALID_SIGNATURE_HEADER` | Falta `x-signature` o su estructura no es la esperada |
-| `SIGNATURE_MISMATCH` | La firma no coincide; verificar la Firma secreta de la misma aplicación y entorno Prueba, el valor de `MERCADOPAGO_WEBHOOK_SECRET` del despliegue y el redeploy. No es el Access Token ni el Client Secret |
+| `SIGNATURE_MISMATCH` | Confirmar primero que el despliegue incluya la corrección que conserva las mayúsculas del ID. Si persiste, verificar la Firma secreta de la misma aplicación y entorno Prueba y `MERCADOPAGO_WEBHOOK_SECRET` del despliegue. No es el Access Token ni el Client Secret |
 | `INVALID_PAYLOAD` / `INVALID_BODY` | Revisar el formato del evento recibido sin publicar el cuerpo completo |
 | `IDENTITY_MISMATCH` | Los IDs configurados no corresponden a la aplicación/vendedor del envío; en test son opcionales |
 | `ENVIRONMENT_MISMATCH` | El receptor está en test y el evento indica `live_mode=true` |
 | `DISABLED` | Revisar modo, nombres, presencia de claves y ámbito del despliegue |
 | `AUTH` / `UNAVAILABLE` / `RESPONSE` / `INTERNAL_ERROR` | Fallo posterior o de configuración que requiere revisión del servidor; no ignorarlo devolviendo 200 |
 
-Una advertencia de `pg` sobre futuros cambios en `sslmode=require` no es el código HTTP del webhook ni demuestra que la conexión haya fallado. No cambiar SSL ni desactivar la firma para intentar corregir la simulación. La ruta test válida no consulta la base; usar el registro del POST concreto para separar incidentes.
+Una advertencia de `pg` sobre futuros cambios en `sslmode=require` no es el código HTTP del webhook ni demuestra que la conexión haya fallado. Para hacer explícito el comportamiento seguro actual se puede usar `sslmode=verify-full`, conservando todos los demás datos de la conexión, según [publicación en Vercel](../publicacion_vercel.md#3-preparar-neon). Ya se aplicó a las dos URLs locales y `npm run db:check` confirmó conexión y esquema, sin escrituras. Vercel requiere editar sus variables y redeploy por separado. No desactivar SSL ni la firma para corregir la simulación. La ruta test válida no consulta la base; usar el registro del POST concreto para separar incidentes.
 
 Si todavía no hay un Data ID adecuado en la simulación de Mercado Pago, completar primero las pruebas locales. No fabricar pedidos en la base real para conseguir uno.
 

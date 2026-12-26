@@ -150,7 +150,8 @@ export function mercadoPagoSignatureIssue(headers: Headers, query: URLSearchPara
   if (timestamps.length !== 1 || !/^\d{10,16}$/.test(timestamps[0][1] ?? "") || !signatures.length || signatures.length > 3)
     return "INVALID_SIGNATURE_HEADER";
   if (!secret) return "SIGNATURE_MISMATCH";
-  const manifest = `id:${id.toLowerCase()};request-id:${requestId};ts:${timestamps[0][1]};`;
+  // Orders IDs are signed with their original casing, as in the official SDK.
+  const manifest = `id:${id};request-id:${requestId};ts:${timestamps[0][1]};`;
   const expected = createHmac("sha256", secret).update(manifest).digest();
   return signatures.some(([, value]) => /^[a-fA-F0-9]{64}$/.test(value ?? "") && timingSafeEqual(Buffer.from(value, "hex"), expected)) ? null : "SIGNATURE_MISMATCH";
 }

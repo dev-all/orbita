@@ -1,5 +1,17 @@
 # Estado técnico y validaciones
 
+## Corrección de firma de Orders: conservar el Data ID
+
+Los logs del proveedor mostraron `INVALID_DATA_ID` para el ID numérico y después `SIGNATURE_MISMATCH` con el ID de formato válido. Al comparar el receptor con el código y las pruebas del SDK oficial de Node se identificó una diferencia reproducible: nuestro manifiesto aplicaba `toLowerCase()` a `data.id`; el SDK conserva su valor original. La corrección elimina esa conversión. No se desactiva la firma ni se aceptan dos versiones del manifiesto para el mismo ID. Se actualizó el emulador para usar el contrato correcto y se añadió un fixture fijo con una firma de prueba pública, independiente del generador de solicitudes de la aplicación. Ese fixture fue rechazado antes de corregir el receptor.
+
+La entrega HTTP 200 registrada en el seguimiento anterior usaba la misma conversión incorrecta en emisor y receptor: acreditaba el circuito local/servidor y coincidencia de secreto, pero no interoperabilidad con el proveedor. Es necesario publicar la corrección y repetir el envío desde Mercado Pago. No se renovaron credenciales, consultó la API de pagos ni modificó la base comercial por esta corrección.
+
+Validación final: `npm test` **110 aprobadas, 0 fallos**, incluida la regresión con mayúsculas y las rutas de webhook en memoria; `npm run lint` aprobado; `npm run build` aprobado con TypeScript y standalone generado. La corrección sigue local, pendiente de publicación y de la confirmación del simulador del proveedor.
+
+## Verificación SSL explícita de PostgreSQL
+
+Se confirmó que ambas URLs de `.env.local` usaban `sslmode=require` sin compatibilidad libpq explícita. Se cambió únicamente a `sslmode=verify-full` en `DATABASE_URL` y `DIRECT_URL`, conservando los demás componentes y variables. El archivo sigue excluido de Git. `npm run db:check` terminó correctamente, sin la advertencia: conexión PostgreSQL correcta y esquema de catálogo/auditoría presente. Solo ejecuta consultas de lectura; no se modificaron productos, pedidos ni esquema. No se modificaron variables remotas de Vercel ni configuraciones globales. Para eliminar el aviso en el dominio publicado hay que realizar el mismo ajuste en las variables de Vercel y redeploy; esto no acredita una entrega del simulador de Mercado Pago.
+
 ## Seguimiento del simulador de Mercado Pago
 
 - El sitio publicado respondió 200 a una notificación sintética `live_mode=false`, firmada en memoria con el secreto local y enviada al dominio fijo de Órbita: `received=true`, `test=true`, `applied=false`, en 704 ms. No se envió el secreto en claro, no se usó el Access Token y no se crearon recursos de pago ni registros comerciales. Acredita conectividad y coincidencia local/servidor, no la entrega desde Mercado Pago.

@@ -28,17 +28,19 @@ No guardar `.env.local` en GitHub. No pegar contraseñas, conexiones de base ni 
 
 ## 3. Preparar Neon
 
-Para separar desarrollo y publicación, crear una rama de Neon desde la rama que contiene el catálogo actual:
+Para Órbita se conserva la base comercial actual por decisión del titular; no crear una rama ni una base paralela para este procedimiento:
 
 1. Abrir el proyecto en Neon.
-2. Entrar en **Branches** y crear una rama, por ejemplo `orbita-publicacion`.
-3. Seleccionar como origen la rama que contiene los productos que se quieren conservar.
-4. Revisar los límites y costos del plan si Neon muestra alguna restricción.
+2. Entrar en **Branches** y seleccionar la rama existente que utiliza la tienda.
+3. Confirmar la base y el usuario actuales, sin crear otro destino.
+4. No ejecutar seeds, resets ni verificadores que creen pedidos ficticios sobre esta base.
 5. Abrir **Connect** sobre la rama elegida.
 6. Con **Connection pooling** activado, copiar la conexión para `DATABASE_URL`.
 7. Desactivar **Connection pooling** y copiar la conexión para `DIRECT_URL`.
 
 Ambas conexiones deben pertenecer a la misma rama, base y usuario. La conexión agrupada suele incluir `-pooler` en el nombre del servidor. Copiar las cadenas completas proporcionadas por Neon, incluidos sus parámetros de seguridad.
+
+Si las URLs contienen `sslmode=require`, reemplazar únicamente ese parámetro por `sslmode=verify-full` en `DATABASE_URL` y `DIRECT_URL`. Esto hace explícita la verificación del certificado y del nombre del servidor; conservar el resto de cada URL, incluido `channel_binding` si existe. En Vercel, editar las variables del ámbito que usa el dominio publicado (Production para el dominio principal) y realizar un nuevo despliegue. Un cambio local no actualiza las variables de Vercel. No desactivar SSL ni la verificación del certificado para eliminar advertencias.
 
 La conexión directa se utiliza para migraciones; la agrupada, para las consultas de la aplicación. No conectar publicaciones de prueba a la base comercial de forma automática.
 
