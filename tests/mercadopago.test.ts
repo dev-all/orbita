@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createHmac } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { buildMercadoPagoOrder, mercadoPagoRequest, parseMercadoPagoOrder, paymentCents, readPaymentIntent,
+import { buildMercadoPagoOrder, mercadoPagoRequest, mercadoPagoSignatureIssue, parseMercadoPagoOrder, paymentCents, readPaymentIntent,
   resolveMercadoPagoConfig, validMercadoPagoSignature, type MercadoPagoConfig } from "../src/lib/mercadopago";
 
 const config: MercadoPagoConfig = { environment: "production", accessToken: "FAKE-UNIT-TOKEN", webhookSecret: "FAKE-UNIT-SECRET", applicationId: "123", sellerId: "456" };
@@ -34,7 +34,14 @@ test("firma vincula ID de URL, request ID y timestamp y rechaza parámetros ambi
   const signature = createHmac("sha256", config.webhookSecret).update(`id:${id.toLowerCase()};request-id:request-1;ts:${ts};`).digest("hex");
   const headers = new Headers({ "x-request-id": "request-1", "x-signature": `ts=${ts},v1=${signature}` });
   assert.equal(validMercadoPagoSignature(headers, query, config.webhookSecret), true);
+  assert.equal(mercadoPagoSignatureIssue(headers, query, config.webhookSecret), null);
   assert.equal(validMercadoPagoSignature(headers, query, "OTHER-SECRET"), false);
+  assert.equal(mercadoPagoSignatureIssue(headers, query, "OTHER-SECRET"), "SIGNATURE_MISMATCH");
+  assert.equal(mercadoPagoSignatureIssue(headers, new URLSearchParams(), config.webhookSecret), "MISSING_DATA_ID");
+  assert.equal(mercadoPagoSignatureIssue(headers, new URLSearchParams({ "data.id": "20261226" }), config.webhookSecret), "INVALID_DATA_ID");
+  assert.equal(mercadoPagoSignatureIssue(new Headers(), query, config.webhookSecret), "MISSING_REQUEST_ID");
+  assert.equal(mercadoPagoSignatureIssue(new Headers({ "x-request-id": "request-1" }), query, config.webhookSecret), "MISSING_SIGNATURE");
+  assert.equal(mercadoPagoSignatureIssue(new Headers({ "x-request-id": "request-1", "x-signature": "invalid" }), query, config.webhookSecret), "INVALID_SIGNATURE_HEADER");
   const duplicate = new URLSearchParams(query); duplicate.append("data.id", id);
   assert.equal(validMercadoPagoSignature(headers, duplicate, config.webhookSecret), false);
   const modified = new Headers(headers); modified.set("x-request-id", "request-2");

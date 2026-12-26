@@ -152,22 +152,47 @@ async function main() {
   assert.equal(receipt?.canPayOnline, false);
   for (const privateValue of ["recipientDni", "30123456", "mercadoPagoCheckout", "checkoutUrl", "payments"]) assert.equal(JSON.stringify(receipt).includes(privateValue), false);
   const originalFetch = globalThis.fetch;
+  const originalInfo = console.info; const originalWarn = console.warn;
+  const diagnostics: string[] = [];
+  console.info = console.warn = (...values: unknown[]) => { diagnostics.push(values.map(String).join(" ")); };
   globalThis.fetch = async () => { throw new Error("Unexpected network call"); };
   try {
     const webhook = await import("../../src/app/api/webhooks/mercadopago/route");
     const response = await webhook.POST(signedRequest()); assert.equal(response.status, 200);
     assert.equal((await response.json()).applied, false);
+    const acceptedLog = JSON.parse(diagnostics.at(-1)!);
+    assert.equal(acceptedLog.reason, "TEST_ACCEPTED");
+    assert.equal(acceptedLog.traceId, response.headers.get("X-Orbita-Trace-Id"));
     const unauthorized = await webhook.POST(new Request("https://shop-orbita.vercel.app/api/webhooks/mercadopago", { method: "POST" }));
     assert.equal(unauthorized.status, 401);
+    assert.equal(JSON.parse(diagnostics.at(-1)!).reason, "MISSING_DATA_ID");
+    const malformedId = await webhook.POST(new Request("https://shop-orbita.vercel.app/api/webhooks/mercadopago?data.id=PRIVATE-INVALID-ID", {
+      method: "POST", headers: { "x-request-id": "PRIVATE-REQUEST-ID", "x-signature": "PRIVATE-SIGNATURE" }, body: "PRIVATE-BODY" }));
+    assert.equal(malformedId.status, 401);
+    assert.equal(JSON.parse(diagnostics.at(-1)!).reason, "INVALID_DATA_ID");
+    const tampered = signedRequest(); tampered.headers.set("x-signature", `ts=1797336000000,v1=${"0".repeat(64)}`);
+    assert.equal((await webhook.POST(tampered)).status, 401);
+    assert.equal(JSON.parse(diagnostics.at(-1)!).reason, "SIGNATURE_MISMATCH");
+    assert.equal((await webhook.POST(signedRequest(true))).status, 400);
+    assert.equal(JSON.parse(diagnostics.at(-1)!).reason, "ENVIRONMENT_MISMATCH");
     process.env.MERCADOPAGO_ENV = "disabled";
     assert.equal((await webhook.POST(signedRequest())).status, 503);
+    assert.equal(JSON.parse(diagnostics.at(-1)!).reason, "DISABLED");
+    for (const privateValue of [config.accessToken, config.webhookSecret, id, "PRIVATE-INVALID-ID", "PRIVATE-REQUEST-ID", "PRIVATE-SIGNATURE", "PRIVATE-BODY"])
+      assert.equal(diagnostics.join("\n").includes(privateValue), false);
+    for (const diagnostic of diagnostics) {
+      const log = JSON.parse(diagnostic);
+      assert.equal(log.event, "mercadopago.webhook");
+      assert.match(log.traceId, /^[a-f0-9-]{36}$/);
+      assert.equal([200, 400, 401, 503].includes(log.status), true);
+    }
     process.env.MERCADOPAGO_ENV = "test";
     const payment = await import("../../src/app/api/checkout/orders/[token]/payment/route");
     const blocked = await payment.POST(new Request(`https://shop-orbita.vercel.app/api/checkout/orders/${token}/payment`, { method: "POST", headers: { Origin: "https://shop-orbita.vercel.app" } }), { params: Promise.resolve({ token }) });
     assert.equal(blocked.status, 503);
     const crossOrigin = await payment.POST(new Request(`https://shop-orbita.vercel.app/api/checkout/orders/${token}/payment`, { method: "POST", headers: { Origin: "https://other.test" } }), { params: Promise.resolve({ token }) });
     assert.equal(crossOrigin.status, 403);
-  } finally { globalThis.fetch = originalFetch; }
+  } finally { globalThis.fetch = originalFetch; console.info = originalInfo; console.warn = originalWarn; }
   await assert.rejects(receiveMercadoPagoWebhook(signedRequest(true), { ...config, environment: "test" }, noApply, noDb), MercadoPagoError);
   await assert.rejects(receiveMercadoPagoWebhook(signedRequest(false, "ORDANOTHER000000"), { ...config, environment: "test" }, noApply, noDb), MercadoPagoError);
   assert.equal(touched, false);

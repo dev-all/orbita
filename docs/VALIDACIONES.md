@@ -1,5 +1,12 @@
 # Estado técnico y validaciones
 
+## Seguimiento del simulador de Mercado Pago
+
+- El sitio publicado respondió 200 a una notificación sintética `live_mode=false`, firmada en memoria con el secreto local y enviada al dominio fijo de Órbita: `received=true`, `test=true`, `applied=false`, en 704 ms. No se envió el secreto en claro, no se usó el Access Token y no se crearon recursos de pago ni registros comerciales. Acredita conectividad y coincidencia local/servidor, no la entrega desde Mercado Pago.
+- Las capturas del simulador siguen mostrando un rechazo genérico incluso con un Data ID de formato `ORD…`. La advertencia de SSL de `pg` no incluye el estado HTTP ni identifica por sí sola la causa. No se alteró SSL ni se desactivó la validación de firma.
+- Se agregaron motivos fijos y un identificador por solicitud en los logs del webhook, incluyendo aceptación de test y rechazo por firma, formato, identidad o ambiente. No se imprimen cuerpos, firmas, claves, URL completa ni datos de clientes. Requiere publicar el cambio y repetir el envío del proveedor para determinar su causa real.
+- Validación del diagnóstico: `npm run payments:emulate` aprobado; las 7 pruebas de `tests/mercadopago.test.ts` aprobadas, incluida privacidad del log, correlación con `X-Orbita-Trace-Id`, rechazo de notificación alterada y separación de ambientes; `npm run lint` y `git diff --check` aprobados. `npm run build` aprobado con verificación TypeScript y standalone preparado. No hay migraciones, cambios de SSL ni modificaciones de pedidos. Los diagnósticos nuevos siguen locales hasta su publicación.
+
 ## Mercado Pago con Orders — 15 de diciembre de 2026
 
 Se implementó el enlace del total confirmado desde el comprobante, el receptor de notificaciones firmadas y la conciliación automática contra la API de Mercado Pago. El modo inicial es disabled; test confirma entregas firmadas sin acceder a la base comercial. Producción requiere configuración explícita, credenciales reales e identidad de aplicación/vendedor. No se activaron cobros comerciales ni se publicaron estos cambios desde esta sesión.

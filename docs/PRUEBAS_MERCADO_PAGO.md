@@ -83,6 +83,36 @@ Este apartado requiere **publicar el código nuevo**. El servidor actualmente de
 
 Este resultado comprueba la entrega y la firma; **no confirma un pago ni valida el Access Token contra la API**. El modo test no recupera órdenes de pago de la base comercial. Es válido usarlo en el dominio publicado siempre que el servidor esté explícitamente en test; el nombre Production de Vercel es independiente del modo de Mercado Pago.
 
+### Si el simulador solo muestra un aviso genérico
+
+El Data ID `20261226` es rechazado por el formato de Orders. Para una simulación de entrega, la documentación oficial muestra `ORDTST01M4V4VSXCTN8ZN1FJ02KKMFGE`. Ese identificador de ejemplo no acredita un pedido de la tienda ni debe usarse para procesar un pago real.
+
+Se comprobó una entrega no real firmada desde esta PC contra el receptor publicado: **HTTP 200**, `received=true`, `test=true`, `applied=false`, en 704 ms. Esto acredita conectividad y que el secreto local coincide con el servidor publicado. No demuestra que sea el secreto de la aplicación/entorno elegidos en el panel de Mercado Pago. El envío desde ese panel todavía falla según las capturas y su causa exacta no está confirmada.
+
+El receptor ahora genera un registro JSON con `event: "mercadopago.webhook"`, `status`, `reason` y `traceId`. El identificador también se devuelve en el encabezado `X-Orbita-Trace-Id`. No registra firma, claves, cuerpo, URL completa, identificadores de pago ni datos del cliente. **Estos diagnósticos nuevos requieren publicar este cambio y esperar Ready** antes de repetir la simulación.
+
+1. Abrir Vercel → proyecto Órbita → Logs.
+2. Mantener visibles todos los niveles; filtrar la ruta `/api/webhooks/mercadopago` y el método POST.
+3. Repetir una sola simulación en Mercado Pago y localizar la solicitud por hora o por `mercadopago.webhook`.
+4. Abrir el registro correspondiente y copiar únicamente `status`, `reason` y `traceId`. No copiar credenciales ni encabezados de firma.
+
+Si no aparece el registro, buscar primero la solicitud POST por su ruta y hora en Vercel: un 404 o una ruta diferente requiere corregir la URL completa guardada en Mercado Pago. La fila de una consulta a otra página o una advertencia de arranque no identifica el envío del simulador.
+
+| reason | Interpretación / acción |
+| --- | --- |
+| `TEST_ACCEPTED` | Prueba firmada aceptada; no aplica un pago |
+| `MISSING_DATA_ID` / `INVALID_DATA_ID` | Falta `data.id` en la URL o no cumple el formato `ORD…`; comparar el envío real con Orders |
+| `MISSING_REQUEST_ID` / `INVALID_REQUEST_ID` | Falta o no es válido el encabezado `x-request-id` |
+| `MISSING_SIGNATURE` / `INVALID_SIGNATURE_HEADER` | Falta `x-signature` o su estructura no es la esperada |
+| `SIGNATURE_MISMATCH` | La firma no coincide; verificar la Firma secreta de la misma aplicación y entorno Prueba, el valor de `MERCADOPAGO_WEBHOOK_SECRET` del despliegue y el redeploy. No es el Access Token ni el Client Secret |
+| `INVALID_PAYLOAD` / `INVALID_BODY` | Revisar el formato del evento recibido sin publicar el cuerpo completo |
+| `IDENTITY_MISMATCH` | Los IDs configurados no corresponden a la aplicación/vendedor del envío; en test son opcionales |
+| `ENVIRONMENT_MISMATCH` | El receptor está en test y el evento indica `live_mode=true` |
+| `DISABLED` | Revisar modo, nombres, presencia de claves y ámbito del despliegue |
+| `AUTH` / `UNAVAILABLE` / `RESPONSE` / `INTERNAL_ERROR` | Fallo posterior o de configuración que requiere revisión del servidor; no ignorarlo devolviendo 200 |
+
+Una advertencia de `pg` sobre futuros cambios en `sslmode=require` no es el código HTTP del webhook ni demuestra que la conexión haya fallado. No cambiar SSL ni desactivar la firma para intentar corregir la simulación. La ruta test válida no consulta la base; usar el registro del POST concreto para separar incidentes.
+
 Si todavía no hay un Data ID adecuado en la simulación de Mercado Pago, completar primero las pruebas locales. No fabricar pedidos en la base real para conseguir uno.
 
 ## 5. Interpretar respuestas

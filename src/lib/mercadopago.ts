@@ -4,6 +4,13 @@ import { z } from "zod";
 export class MercadoPagoError extends Error {
   constructor(public readonly code: "DISABLED" | "INPUT" | "AUTH" | "UNAVAILABLE" | "RESPONSE" | "CONFLICT", message: string) { super(message); }
 }
+export type MercadoPagoSignatureIssue = "MISSING_DATA_ID" | "INVALID_DATA_ID" | "MISSING_REQUEST_ID" | "INVALID_REQUEST_ID" |
+  "MISSING_SIGNATURE" | "INVALID_SIGNATURE_HEADER" | "SIGNATURE_MISMATCH";
+export class MercadoPagoWebhookError extends MercadoPagoError {
+  constructor(code: "AUTH" | "INPUT", public readonly reason: MercadoPagoSignatureIssue | "INVALID_PAYLOAD" | "IDENTITY_MISMATCH" | "ENVIRONMENT_MISMATCH", message: string) {
+    super(code, message);
+  }
+}
 export interface MercadoPagoConfig {
   environment: "test" | "production"; accessToken: string; webhookSecret: string;
   applicationId: string | null; sellerId: string | null;
@@ -129,15 +136,24 @@ export const webhookSchema = z.object({ type: z.literal("order"), action: z.stri
   user_id: z.union([z.string().regex(/^\d{1,30}$/), z.number().int().positive().safe()]).transform(String),
   data: z.object({ id: providerId }),
 });
-export function validMercadoPagoSignature(headers: Headers, query: URLSearchParams, secret: string) {
+export function mercadoPagoSignatureIssue(headers: Headers, query: URLSearchParams, secret: string): MercadoPagoSignatureIssue | null {
   const ids = query.getAll("data.id"); const id = ids[0]; const requestId = headers.get("x-request-id");
   const signature = headers.get("x-signature") ?? "";
-  if (signature.length > 600) return false;
+  if (!id) return "MISSING_DATA_ID";
+  if (ids.length !== 1 || !providerId.safeParse(id).success) return "INVALID_DATA_ID";
+  if (!requestId) return "MISSING_REQUEST_ID";
+  if (!/^[A-Za-z0-9_-]{1,150}$/.test(requestId)) return "INVALID_REQUEST_ID";
+  if (!signature) return "MISSING_SIGNATURE";
+  if (signature.length > 600) return "INVALID_SIGNATURE_HEADER";
   const parts = signature.split(",").map((part) => part.trim().split("="));
   const timestamps = parts.filter(([name]) => name === "ts"); const signatures = parts.filter(([name]) => name === "v1");
-  if (!secret || ids.length !== 1 || !id || !providerId.safeParse(id).success || !requestId || !/^[A-Za-z0-9_-]{1,150}$/.test(requestId) ||
-    timestamps.length !== 1 || !/^\d{10,16}$/.test(timestamps[0][1] ?? "") || !signatures.length || signatures.length > 3) return false;
+  if (timestamps.length !== 1 || !/^\d{10,16}$/.test(timestamps[0][1] ?? "") || !signatures.length || signatures.length > 3)
+    return "INVALID_SIGNATURE_HEADER";
+  if (!secret) return "SIGNATURE_MISMATCH";
   const manifest = `id:${id.toLowerCase()};request-id:${requestId};ts:${timestamps[0][1]};`;
   const expected = createHmac("sha256", secret).update(manifest).digest();
-  return signatures.some(([, value]) => /^[a-fA-F0-9]{64}$/.test(value ?? "") && timingSafeEqual(Buffer.from(value, "hex"), expected));
+  return signatures.some(([, value]) => /^[a-fA-F0-9]{64}$/.test(value ?? "") && timingSafeEqual(Buffer.from(value, "hex"), expected)) ? null : "SIGNATURE_MISMATCH";
+}
+export function validMercadoPagoSignature(headers: Headers, query: URLSearchParams, secret: string) {
+  return mercadoPagoSignatureIssue(headers, query, secret) === null;
 }

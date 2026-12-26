@@ -2,7 +2,7 @@ import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { OrderError, reconcileMercadoPagoOrder } from "./order-service";
-import { buildMercadoPagoOrder, MercadoPagoError, mercadoPagoRequest, readPaymentIntent, readPreviousPaymentIntents, validMercadoPagoSignature,
+import { buildMercadoPagoOrder, MercadoPagoError, MercadoPagoWebhookError, mercadoPagoRequest, mercadoPagoSignatureIssue, readPaymentIntent, readPreviousPaymentIntents,
   webhookSchema, type MercadoPagoConfig, type PaymentIntent, type PaymentTransport } from "./mercadopago";
 import { accessTokenSchema } from "./store-order-policy";
 import { readRequestJson } from "./request-json";
@@ -68,16 +68,17 @@ export async function startMercadoPagoCheckout(db: PrismaClient, config: Mercado
 export async function receiveMercadoPagoWebhook(request: Request, config: MercadoPagoConfig,
   reconcile: typeof reconcileMercadoPagoOrder, db: () => PrismaClient, transport: PaymentTransport = fetch) {
   const query = new URL(request.url).searchParams;
-  if (!validMercadoPagoSignature(request.headers, query, config.webhookSecret))
-    throw new MercadoPagoError("AUTH", "La notificación no está autorizada.");
+  const signatureIssue = mercadoPagoSignatureIssue(request.headers, query, config.webhookSecret);
+  if (signatureIssue)
+    throw new MercadoPagoWebhookError("AUTH", signatureIssue, "La notificación no está autorizada.");
   const parsed = webhookSchema.safeParse(await readRequestJson(request, 65536));
   if (!parsed.success || parsed.data.data.id !== query.get("data.id") || (query.has("type") && query.get("type") !== "order"))
-    throw new MercadoPagoError("INPUT", "La notificación no corresponde a una orden válida.");
+    throw new MercadoPagoWebhookError("INPUT", "INVALID_PAYLOAD", "La notificación no corresponde a una orden válida.");
   const event = parsed.data;
   if ((config.applicationId && event.application_id !== config.applicationId) || (config.sellerId && event.user_id !== config.sellerId))
-    throw new MercadoPagoError("AUTH", "La notificación no corresponde a esta tienda.");
+    throw new MercadoPagoWebhookError("AUTH", "IDENTITY_MISMATCH", "La notificación no corresponde a esta tienda.");
   if (config.environment === "test") {
-    if (event.live_mode) throw new MercadoPagoError("INPUT", "El entorno de prueba no procesa pagos reales.");
+    if (event.live_mode) throw new MercadoPagoWebhookError("INPUT", "ENVIRONMENT_MISMATCH", "El entorno de prueba no procesa pagos reales.");
     // Signed delivery can be tested without reading/writing the commercial database.
     return { received: true, test: true, applied: false };
   }
