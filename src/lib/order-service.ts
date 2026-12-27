@@ -8,6 +8,7 @@ import { serviceCarrier } from "./order-logistics";
 import { miCorreoPackageNotice } from "./shipping-package-policy";
 import { readPaymentIntent, readPreviousPaymentIntents, type MercadoPagoOrder } from "./mercadopago";
 import { captureProductPackage, currentProductPackage, packageProductSelect, resolveProductPackage, sameParcel } from "./product-package";
+import { isPaymentTestOrder, paymentTestMarker, paymentTestOrdersEnabled } from "./payment-test-order";
 
 type Tx = Prisma.TransactionClient;
 export class OrderError extends Error {}
@@ -47,6 +48,7 @@ async function lockOrder(tx: Tx, id: string, skipLocked = false) {
 }
 
 async function release(tx: Tx, order: ManagedOrder) {
+  if (isPaymentTestOrder(order)) return;
   await lockInventoryProducts(tx, order.items.map((item) => item.variantId));
   for (const item of [...order.items].sort((a, b) => a.variantId.localeCompare(b.variantId))) {
     const changed = await tx.variant.updateMany({ where: { id: item.variantId, reserved: { gte: item.quantity } },
@@ -56,6 +58,7 @@ async function release(tx: Tx, order: ManagedOrder) {
 }
 
 async function commit(tx: Tx, order: ManagedOrder, reacquire = false, productsLocked = false) {
+  if (isPaymentTestOrder(order)) return;
   if (!productsLocked) await lockInventoryProducts(tx, order.items.map((item) => item.variantId));
   for (const item of [...order.items].sort((a, b) => a.variantId.localeCompare(b.variantId))) {
     const changed = reacquire
@@ -70,6 +73,7 @@ async function commit(tx: Tx, order: ManagedOrder, reacquire = false, productsLo
 }
 
 async function restore(tx: Tx, order: ManagedOrder) {
+  if (isPaymentTestOrder(order)) return;
   await lockInventoryProducts(tx, order.items.map((item) => item.variantId));
   for (const item of [...order.items].sort((a, b) => a.variantId.localeCompare(b.variantId))) {
     await tx.variant.update({ where: { id: item.variantId }, data: { stock: { increment: item.quantity } } });
@@ -90,7 +94,7 @@ export async function expireReservations(db: PrismaClient, limit = 25, now = new
       await release(tx, order);
       await tx.order.update({ where: { id: order.id }, data: { status: "EXPIRED", reservationStatus: "RELEASED", version: { increment: 1 } } });
       await tx.orderEvent.create({ data: { orderId: order.id, action: "RESERVATION_EXPIRED", actorId: "SYSTEM:EXPIRY",
-        fromStatus: order.status, toStatus: "EXPIRED", note: "Venció la reserva. Las unidades volvieron a estar disponibles." } });
+        fromStatus: order.status, toStatus: "EXPIRED", note: isPaymentTestOrder(order) ? "Venció la prueba. No se modificó inventario real." : "Venció la reserva. Las unidades volvieron a estar disponibles." } });
       return true;
     }, { maxWait: 10000, timeout: 15000 });
     if (changed) expired++;
@@ -99,13 +103,16 @@ export async function expireReservations(db: PrismaClient, limit = 25, now = new
 }
 
 type ManagedOrderInput = Omit<CreateOrder, "delivery"> & { delivery: Omit<CreateOrder["delivery"], "method"> & { method?: CreateOrder["delivery"]["method"]; postalCodePending?: boolean } };
-export async function createManagedOrder(db: PrismaClient, input: ManagedOrderInput, actorId: string, now = new Date(), source?: { channel: "WEB"; tokenHash: string }) {
+export async function createManagedOrder(db: PrismaClient, input: ManagedOrderInput, actorId: string, now = new Date(), source?: { channel: "WEB"; tokenHash: string; paymentTest?: true }) {
   if (!actorId) throw new OrderError("Falta la identidad del administrador.");
   if (!source && !input.delivery.method) throw new OrderError("Definí la modalidad de entrega del pedido.");
-  if (input.isDemo && process.env.APP_ENV !== "development") throw new OrderError("Los pedidos de prueba solo se habilitan en desarrollo.");
+  const paymentTest = source?.paymentTest === true;
+  if (paymentTest && (!input.isDemo || !paymentTestOrdersEnabled() || actorId.startsWith("SYSTEM:")))
+    throw new OrderError("La compra de prueba requiere una sesión administrativa y el modo de prueba habilitado.");
+  if (input.isDemo && !paymentTest && process.env.APP_ENV !== "development") throw new OrderError("Los pedidos de prueba solo se habilitan en desarrollo.");
   const data = { ...input, items: [...input.items].sort((a, b) => a.variantId.localeCompare(b.variantId)) };
   const requestHash = hash(source ? { actorId, data, source } : { actorId, data });
-  await expireReservations(db, 25, now, data.items.map((item) => item.variantId));
+  if (!paymentTest) await expireReservations(db, 25, now, data.items.map((item) => item.variantId));
   const existing = await db.order.findUnique({ where: { requestKey: data.requestKey } });
   if (existing) {
     if (existing.requestHash !== requestHash) throw new OrderError("Esta solicitud ya creó otro pedido. Recargá el panel para revisarlo.");
@@ -113,18 +120,18 @@ export async function createManagedOrder(db: PrismaClient, input: ManagedOrderIn
   }
   try {
     return await db.$transaction(async (tx) => {
-      await lockInventoryProducts(tx, data.items.map((item) => item.variantId));
+      if (!paymentTest) await lockInventoryProducts(tx, data.items.map((item) => item.variantId));
       const variants = await tx.variant.findMany({ where: { id: { in: data.items.map((item) => item.variantId) } }, include: { product: true } });
       if (variants.length !== data.items.length) throw new OrderError("Uno de los artículos ya no existe.");
       let subtotalCents = 0;
       const lines = [];
       for (const item of data.items) {
         const variant = variants.find((candidate) => candidate.id === item.variantId)!;
-        if (!variant.active || !variant.product.active || variant.product.isDemo !== data.isDemo || variant.priceCents <= 0)
+        if (!variant.active || !variant.product.active || variant.product.isDemo !== (paymentTest ? false : data.isDemo) || variant.priceCents <= 0)
           throw new OrderError("Revisá los productos: deben estar publicados, con precio y pertenecer al modo seleccionado.");
         if (variant.sourcing !== "STOCK") throw new OrderError("Este módulo reserva únicamente stock propio. Los artículos bajo pedido requieren confirmar abastecimiento.");
         subtotalCents += variant.priceCents * item.quantity;
-        const changed = await tx.$executeRaw`UPDATE "Variant" SET reserved = reserved + ${item.quantity}
+        const changed = paymentTest ? (variant.stock - variant.reserved >= item.quantity ? 1 : 0) : await tx.$executeRaw`UPDATE "Variant" SET reserved = reserved + ${item.quantity}
           WHERE id = ${variant.id} AND active = true AND sourcing = 'STOCK' AND "priceCents" = ${variant.priceCents}
           AND stock - reserved >= ${item.quantity}`;
         if (changed !== 1) throw new OrderError(`No hay disponibilidad suficiente o cambió el artículo ${variant.sku}. Recargá antes de continuar.`);
@@ -136,16 +143,16 @@ export async function createManagedOrder(db: PrismaClient, input: ManagedOrderIn
       if (subtotalCents !== data.expectedSubtotalCents) throw new OrderError("Los precios cambiaron. Revisá el importe actualizado antes de crear el pedido.");
       if (!Number.isSafeInteger(totalCents) || totalCents > 999999999) throw new OrderError("El importe supera el máximo permitido para un pedido.");
       const customerData = { name: data.customer.name, email: data.customer.email, phone: data.customer.phone, isDemo: data.isDemo };
-      const customer = data.customer.email
+      const customer = paymentTest ? await tx.customer.create({ data: { name: data.customer.name, isDemo: true } }) : data.customer.email
         ? await tx.customer.upsert({ where: { email: data.customer.email }, update: {}, create: customerData })
         : await tx.customer.create({ data: customerData });
-      const id = randomUUID();
+      const id = paymentTest ? `TEST-${randomUUID()}` : randomUUID();
       const productPackageSnapshot = captureProductPackage(data.items.map((item) => {
         const variant = variants.find((candidate) => candidate.id === item.variantId)!;
         return { ...item, sku: variant.sku, productName: variant.product.name, variant };
       }), now);
       const order = await tx.order.create({ data: {
-        id, number: `ORB-${now.toISOString().slice(0, 10).replaceAll("-", "")}-${randomUUID().slice(0, 8).toUpperCase()}`,
+        id, number: `${paymentTest ? "PRUEBA" : "ORB"}-${now.toISOString().slice(0, 10).replaceAll("-", "")}-${randomUUID().slice(0, 8).toUpperCase()}`,
         channel: source ? "WEB" : "WHATSAPP", currency: "ARS", status: source ? "AWAITING_SHIPPING" : "PENDING", isDemo: data.isDemo,
         shippingQuoted: !source, publicTokenHash: source?.tokenHash,
         customerId: customer.id, customerName: data.customer.name, customerPhone: data.customer.phone,
@@ -154,12 +161,13 @@ export async function createManagedOrder(db: PrismaClient, input: ManagedOrderIn
           ...(!source && data.shippingCents === 0 ? { zeroShippingReason: data.zeroShippingReason ?? "" } : {}),
           ...(data.customer.dni ? { recipientDni: data.customer.dni } : {}),
           ...(productPackageSnapshot ? { productPackageSnapshot } : {}),
+          ...(paymentTest ? { paymentTest: paymentTestMarker } : {}),
         },
         subtotalCents, shippingCents: data.shippingCents, totalCents,
         reservationStatus: "ACTIVE", reservationExpiresAt: new Date(now.getTime() + data.reservationMinutes * 60000),
         requestKey: data.requestKey, requestHash, createdBy: actorId, notes: data.notes,
         items: { create: lines },
-        events: { create: { action: "ORDER_CREATED", actorId, toStatus: source ? "AWAITING_SHIPPING" : "PENDING", note: source ? `Pedido de tienda creado. Envío pendiente de cotizar; reserva por ${data.reservationMinutes} minutos.` : `Pedido de WhatsApp creado. Stock reservado por ${data.reservationMinutes} minutos.` } },
+        events: { create: { action: "ORDER_CREATED", actorId, toStatus: source ? "AWAITING_SHIPPING" : "PENDING", note: paymentTest ? "Compra de prueba creada por administración con productos del catálogo. No se reservaron ni descontaron existencias reales. Confirmá el envío y su importe para probar el pago." : source ? `Pedido de tienda creado. Envío pendiente de cotizar; reserva por ${data.reservationMinutes} minutos.` : `Pedido de WhatsApp creado. Stock reservado por ${data.reservationMinutes} minutos.` } },
       } });
       return order.id;
     }, { maxWait: 10000, timeout: 20000 });
@@ -185,6 +193,9 @@ export async function changeManagedOrder(db: PrismaClient, command: OrderCommand
     if (!order.createdBy || order.reservationStatus === "NONE") throw new OrderError("Este pedido histórico no tiene una reserva gestionada. Creá una nueva solicitud para reservar unidades.");
     if (order.version !== command.version) throw new OrderError("El pedido cambió. Recargá para ver su estado actual.");
     if (!mayTransition(order.status, command.action)) throw new OrderError("La acción no corresponde al estado actual del pedido.");
+    const paymentTest = isPaymentTestOrder(order);
+    if (paymentTest && !["QUOTE", "PACK", "CANCEL", "PAYMENT_REVIEWED"].includes(command.action))
+      throw new OrderError("Este pedido prueba el envío y el pago simulado. La acreditación se verifica con Mercado Pago; no se preparan entregas ni operaciones de dinero reales.");
     const paymentAttention = (order.deliveryAddress as { mercadoPagoAttention?: { active?: boolean } } | null)?.mercadoPagoAttention;
     if (paymentAttention?.active && ["PAY", "PREPARE", "SHIP", "REASSIGN"].includes(command.action))
       throw new OrderError("Revisá y resolvé la incidencia de pago antes de continuar con esta operación.");
@@ -274,8 +285,8 @@ export async function changeManagedOrder(db: PrismaClient, command: OrderCommand
       if (reservationStatus === "ACTIVE") await release(tx, order);
       if (reservationStatus === "COMMITTED") await restore(tx, order);
       reservationStatus = "RELEASED"; status = "CANCELLED";
-      changes.refundPending = !!approved;
-      note = `${command.note}${approved ? " · Stock restituido si correspondía. Devolución de dinero pendiente en Mercado Pago." : " · Reserva liberada."}`;
+      changes.refundPending = !paymentTest && !!approved;
+      note = paymentTest ? `${command.note} · Pedido de prueba cancelado, sin cambios en stock ni devolución de dinero real.` : `${command.note}${approved ? " · Stock restituido si correspondía. Devolución de dinero pendiente en Mercado Pago." : " · Reserva liberada."}`;
     } else if (command.action === "REFUND") {
       if (!approved || !order.refundPending || command.amountCents !== order.totalCents) throw new OrderError("Revisá el pago, el importe y la devolución pendiente.");
       await tx.payment.update({ where: { id: approved.id }, data: { status: "REFUNDED" } });
@@ -303,15 +314,19 @@ export async function changeManagedOrder(db: PrismaClient, command: OrderCommand
 }
 
 /** Only an authenticated API response may enter this reconciliation boundary. */
-export async function reconcileMercadoPagoOrder(db: PrismaClient, resource: MercadoPagoOrder, suppliedDate?: Date) {
+export async function reconcileMercadoPagoOrder(db: PrismaClient, resource: MercadoPagoOrder, suppliedDate?: Date, environment: "test" | "production" = "production") {
+  if (resource.id.startsWith("ORDTST") !== (environment === "test")) return "ignored";
   return db.$transaction(async (tx) => {
     const order = await lockOrder(tx, resource.externalReference);
     const now = suppliedDate ?? new Date();
-    if (!order || order.isDemo || !order.createdBy) return "ignored";
+    if (!order || !order.createdBy) return "ignored";
+    const paymentTest = isPaymentTestOrder(order);
+    if (environment === "test" ? !paymentTest : order.isDemo) return "ignored";
     const delivery = (order.deliveryAddress ?? {}) as Prisma.JsonObject;
     const intents = [readPaymentIntent(delivery), ...readPreviousPaymentIntents(delivery)];
     const intent = intents.find((candidate) => candidate?.providerId === resource.id);
-    if (!intent) return "ignored";
+    if (!intent || (intent.environment ?? "production") !== environment ||
+      (environment === "test" && (!intent.sellerId || intent.sellerId !== resource.sellerId || (intent.applicationId && intent.applicationId !== resource.applicationId)))) return "ignored";
     const externalId = `mp-order:${resource.id}`;
     const recorded = order.payments.find((payment) => payment.externalId === externalId);
     async function attention(message: string) {
@@ -328,6 +343,16 @@ export async function reconcileMercadoPagoOrder(db: PrismaClient, resource: Merc
     if (!resource.approved) {
       if ((recorded || order.payments.some((payment) => payment.status === "APPROVED")) && /refund|chargeback|charged_back/.test(`${resource.status} ${resource.statusDetail}`))
         return attention("Mercado Pago informa una devolución o un contracargo. Revisá el movimiento y su resolución; el inventario no se modificó.");
+      if (paymentTest && !recorded) {
+        const fingerprint = hash({ id: resource.id, status: resource.status, detail: resource.statusDetail });
+        const previous = delivery.paymentTestResult as Prisma.JsonObject | undefined;
+        if (previous?.fingerprint !== fingerprint) {
+          const state = ["failed", "canceled", "cancelled", "expired"].includes(resource.status) ? "rejected" : "pending";
+          await tx.order.update({ where: { id: order.id }, data: { deliveryAddress: { ...delivery, paymentTestResult: { state, fingerprint } }, version: { increment: 1 } } });
+          await tx.orderEvent.create({ data: { orderId: order.id, action: "TEST_PAYMENT_STATUS", actorId: "SYSTEM:MERCADOPAGO", fromStatus: order.status, toStatus: order.status,
+            note: state === "rejected" ? "Mercado Pago rechazó el intento de pago de prueba. No se registró una venta ni se modificó stock." : "Mercado Pago informa un pago de prueba todavía pendiente. No se considera acreditado." } });
+        }
+      }
       return "pending";
     }
     if (recorded) return "duplicate";
@@ -336,7 +361,7 @@ export async function reconcileMercadoPagoOrder(db: PrismaClient, resource: Merc
     const approved = order.payments.find((payment) => payment.status === "APPROVED");
     if (approved?.provider === "MERCADOPAGO_MANUAL" && resource.paymentReferences.some((reference) => approved.externalId === `mp:${reference}`))
       return "duplicate";
-    await tx.payment.create({ data: { orderId: order.id, provider: "MERCADOPAGO_ORDERS", externalId, status: "APPROVED", amountCents: resource.paidCents } });
+    await tx.payment.create({ data: { orderId: order.id, provider: paymentTest ? "MERCADOPAGO_TEST" : "MERCADOPAGO_ORDERS", externalId, status: "APPROVED", amountCents: resource.paidCents } });
     if (approved || order.payments.some((payment) => payment.status === "REFUNDED"))
       return attention("Hay otra acreditación para un pedido con un pago ya registrado. Revisá ambas operaciones en Mercado Pago; no se volvió a descontar stock.");
     let status: OrderStatus = "REVIEW";
@@ -344,12 +369,12 @@ export async function reconcileMercadoPagoOrder(db: PrismaClient, resource: Merc
     let note = "Pago acreditado en Mercado Pago. Revisá la vigencia de la reserva, la disponibilidad o cualquier incidencia previa antes de preparar el pedido.";
     if (order.shippingQuoted && order.status === "PENDING" && reservationStatus === "ACTIVE" && !reservationExpired(order.reservationExpiresAt, now) &&
       (delivery.mercadoPagoAttention as Prisma.JsonObject | undefined)?.active !== true && intent.expiresAt === order.reservationExpiresAt?.toISOString()) {
-      await lockInventoryProducts(tx, order.items.map((item) => item.variantId));
-      const variants = await tx.variant.findMany({ where: { id: { in: order.items.map((item) => item.variantId) } }, select: { id: true, stock: true, reserved: true, sourcing: true } });
-      const sufficient = order.items.every((item) => variants.some((variant) => variant.id === item.variantId && variant.sourcing === "STOCK" && variant.stock >= item.quantity && variant.reserved >= item.quantity));
+      if (!paymentTest) await lockInventoryProducts(tx, order.items.map((item) => item.variantId));
+      const variants = paymentTest ? [] : await tx.variant.findMany({ where: { id: { in: order.items.map((item) => item.variantId) } }, select: { id: true, stock: true, reserved: true, sourcing: true } });
+      const sufficient = paymentTest || order.items.every((item) => variants.some((variant) => variant.id === item.variantId && variant.sourcing === "STOCK" && variant.stock >= item.quantity && variant.reserved >= item.quantity));
       if (sufficient) {
         await commit(tx, order, false, true); status = "PAID"; reservationStatus = "COMMITTED";
-        note = "Pago acreditado y verificado automáticamente con Mercado Pago. Se confirmó una única salida de stock.";
+        note = paymentTest ? "Pago de prueba aprobado y verificado con Mercado Pago. No se cobró dinero ni se modificaron existencias reales." : "Pago acreditado y verificado automáticamente con Mercado Pago. Se confirmó una única salida de stock.";
       } else {
         note = "Pago acreditado registrado. El inventario no coincide con la reserva; revisá existencias antes de preparar o cancelar. No se descontaron unidades.";
         await tx.order.update({ where: { id: order.id }, data: { deliveryAddress: { ...delivery, mercadoPagoAttention: {

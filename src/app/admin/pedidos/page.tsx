@@ -9,6 +9,7 @@ import { orderStatuses } from "@/lib/order-policy";
 import { orderDateRange, reservationHealth } from "@/lib/order-report";
 import type { OrderDetail, OrderSummary } from "@/lib/order-view";
 import { OrdersWorkspace } from "@/components/orders-workspace";
+import { isPaymentTestOrder, paymentTestOrdersEnabled } from "@/lib/payment-test-order";
 
 export const metadata = { title: "Pedidos" };
 export default async function OrdersPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
@@ -59,6 +60,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
   const selected = selectedId ? await db.order.findFirst({ where: { id: selectedId, isDemo: demo },
     include: { customer: true, items: { orderBy: { sku: "asc" }, include: { variant: { select: { product: { select: packageProductSelect } } } } }, payments: true, events: { orderBy: { createdAt: "desc" }, take: 100 } } }) : null;
   const detail: OrderDetail | null = selected ? {
+    paymentTest: isPaymentTestOrder(selected),
     id: selected.id, number: selected.number, status: selected.status, customerName: selected.customerName ?? selected.customer.name,
     customerPhone: selected.customerPhone ?? selected.customer.phone ?? "Sin teléfono", customerEmail: selected.customerEmail,
     totalCents: selected.totalCents, subtotalCents: selected.subtotalCents, shippingCents: selected.shippingCents,
@@ -76,6 +78,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
   } : null;
   const stats = Object.fromEntries(grouped.map((group) => [group.status, group._count]));
   return <main id="contenido" className="container admin-page orders-page">
+    {paymentTestOrdersEnabled() && <p><Link className="button" href="/admin/compra-de-prueba">Probar una compra completa</Link></p>}
     <div className="section-title"><div><span className="eyebrow">VENTAS Y OPERACIÓN</span><h1>Cada pedido, bajo control.</h1>
       <p>Tienda online y WhatsApp · Stock propio · Pagos registrados por el equipo</p></div><UserButton /></div>
     <OrdersWorkspace orders={orders} detail={detail} stats={stats} refunds={refunds} urgent={urgent}

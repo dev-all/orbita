@@ -72,6 +72,7 @@ function signedRequest(live = false, dataId = id) {
     body: JSON.stringify({ type: "order", action: "order.processed", live_mode: live, application_id: "123", user_id: "456", data: { id: dataId } }) });
 }
 async function main() {
+  process.env.MERCADOPAGO_TEST_ORDERS_ENABLED = "false";
   const active = memory(withIntent());
   await Promise.all([reconcileMercadoPagoOrder(active.db, resource(), now), reconcileMercadoPagoOrder(active.db, resource(), now)]);
   assert.equal(active.get().order.status, "PAID"); assert.equal(active.get().order.payments.length, 1);

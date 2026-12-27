@@ -14,7 +14,7 @@ export async function POST(request: Request) {
     const config = mercadoPagoConfig();
     const result = await receiveMercadoPagoWebhook(request, config, reconcileMercadoPagoOrder, getDb);
     console.info(JSON.stringify({ event: "mercadopago.webhook", traceId, status: 200, environment: config.environment,
-      reason: "test" in result ? "TEST_ACCEPTED" : "ignored" in result ? "TEST_IGNORED" : "RECEIVED" }));
+      reason: "test" in result ? result.applied ? "TEST_PAYMENT_APPLIED" : "TEST_ACCEPTED" : "ignored" in result ? "TEST_IGNORED" : "RECEIVED" }));
     return reply(result, 200);
   } catch (error) {
     const status = error instanceof BodyError ? error.status : error instanceof MercadoPagoError

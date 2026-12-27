@@ -1,6 +1,44 @@
 # Probar el flujo de pago de Órbita
 
-Se conserva la base comercial actual. Esta prueba crea una order externa de prueba en Mercado Pago y guarda su seguimiento en `.payment-qa/`, excluido de Git. No crea pedidos, clientes, reservas ni movimientos de stock en la tienda. La conciliación comercial se comprueba por separado con las transacciones en memoria de `npm run payments:emulate`; un pago de prueba no acredita un pedido real.
+La prueba principal recorre la compra con un pedido de Órbita: carrito → datos → envío → Mercado Pago → comprobante y panel. Se conserva la misma base actual. El pedido y su cliente se identifican como prueba, se excluyen de la vista de ventas reales y no reservan ni descuentan existencias físicas. No se crean productos ficticios ni se modifican los artículos del catálogo.
+
+## A. Compra completa con un pedido de Órbita
+
+### Habilitar una vez
+
+Publicar los cambios y configurar en Vercel, para el ámbito del dominio publicado:
+
+```dotenv
+MERCADOPAGO_ENV=test
+MERCADOPAGO_TEST_ORDERS_ENABLED=true
+```
+
+Mantener el Access Token y la Firma secreta de Prueba existentes. Hacer redeploy y esperar Ready. Para desarrollo local, usar esas mismas dos opciones en `.env.local` y reiniciar el servidor. Este permiso es adicional al modo test: solo admite creación y enlace de pago con una sesión administrativa autorizada. El checkout público normal no se convierte en una prueba por cambiar una URL o enviar un campo adicional.
+
+### Ejecutar el recorrido
+
+1. Abrir una ventana de incógnito e ingresar a la administración con la cuenta de Google autorizada. No iniciar sesión en Mercado Pago dentro de esa ventana.
+2. Entrar en la tienda desde esa misma ventana y agregar un producto del catálogo al carrito. Elegir una variante con stock propio disponible.
+3. Abrir Administración → Pedidos → **Probar una compra completa**, o entrar en [compra de prueba](https://shop-orbita.vercel.app/admin/compra-de-prueba). Evitar confirmar desde el checkout normal: ese circuito sigue creando solicitudes comerciales.
+4. Confirmar que aparezca el aviso **Compra de prueba**. Completar el formulario de tres pasos con los datos del operador para el ensayo y la dirección elegida. El email debe ser válido; no usar datos de un cliente ajeno para probar.
+5. Enviar la solicitud. Se genera un número `PRUEBA-…` y su comprobante privado. Conservar esa pestaña. No se reserva stock físico y el precio proviene del catálogo, no del navegador.
+6. En otra pestaña de la misma ventana, abrir Administración → Pedidos y activar **Ver pedidos de prueba**. Seleccionar el nuevo número y pulsar **Confirmar envío**. Completar origen, domicilio/CP revisado, paquete y costo. Para un ensayo sin transporte real, usar costo 0, confirmar expresamente ese costo y anotar el motivo “Prueba sin transporte real”. No requiere las claves de Correo.
+7. Volver al comprobante y esperar su actualización. Se habilita **Probar pago con Mercado Pago** cuando el total y el envío estén confirmados y queden más de dos minutos de vigencia. Se necesita mantener la sesión administrativa al pedir el enlace.
+8. Completar el checkout del proveedor sin iniciar sesión, con la tarjeta oficial de la tabla de este documento, titular `APRO` y una cuota. El operador confirma personalmente el último botón y los términos que muestra Mercado Pago.
+9. Volver al comprobante. La vuelta de URL no aprueba el pedido: el servidor recibe la notificación firmada, consulta la API y comprueba cuenta, aplicación, referencia, importe, moneda e intento guardado. Tras esa verificación debe mostrar **Pago de prueba aprobado**. El panel de pedidos de prueba debe reflejarlo con una sola acreditación identificada como simulación.
+10. Verificar que el pedido no figure en la lista comercial normal, que el stock y las reservas físicas no hayan cambiado y que no se habiliten preparación ni despacho real desde su ficha. Se puede cancelar el ensayo desde su pedido de prueba; no requiere devolver dinero real.
+
+Si el pago queda aprobado en Mercado Pago y no cambia el pedido, revisar el POST del webhook en Vercel. `TEST_PAYMENT_APPLIED` confirma que se aplicó al pedido de prueba; `TEST_ACCEPTED` con `applied=false` solo confirma recepción o repetición. Compartir únicamente status, reason y traceId, sin claves, firmas ni datos personales. El comprobante se actualiza cada 30 segundos y también al volver a la pestaña.
+
+Para rechazo o pendiente, crear otro pedido de prueba desde la misma entrada y usar `OTHE` o `CONT`. Un resultado no acreditado debe conservar el pedido pendiente y no registrar un pago aprobado. Las repeticiones de notificaciones no generan dos pagos. Si vence la prueba, iniciar otra: no se utiliza para retomar stock real ni completar despachos.
+
+### Desactivar al terminar
+
+Poner `MERCADOPAGO_TEST_ORDERS_ENABLED=false` y desplegar de nuevo. Los pedidos de prueba ya creados conservan su identificación y no se convierten en comerciales. Pasar a cobros reales requiere homologación, credenciales de producción y una decisión independiente; no hacerlo para finalizar un ensayo.
+
+## B. Ensayo aislado del proveedor, opcional
+
+Los comandos siguientes crean una order externa y guardan su seguimiento en `.payment-qa/`, excluido de Git. No crean pedidos ni clientes en Órbita. Se conservan para diagnosticar la API; no sustituyen el recorrido A ni consultan el pedido creado desde el formulario. Los registros de cada circuito son independientes.
 
 ## Preparación
 
@@ -72,6 +110,6 @@ Conserva una copia de la sesión anterior y genera un intento nuevo. Para otros 
 
 ## Alcance pendiente
 
-Esta prueba permite comprobar credenciales de prueba, creación, formulario del proveedor, retorno, consulta de estado y recepción firmada. La actualización de un pedido comercial, la salida de stock y el pago real siguen deshabilitados en test. Antes de activar producción, se requiere homologar y acordar una operación comercial real para comprobar su conciliación completa, sin introducir pedidos ficticios en la base actual.
+El recorrido A permite comprobar la actualización de un pedido identificado como prueba en la misma base y el B diagnostica el proveedor por separado. La salida de stock físico y el cobro real siguen deshabilitados para estos ensayos. Antes de activar producción, se requiere homologar y acordar una operación comercial real para comprobar su conciliación con inventario real.
 
 Una falla debe registrarse con escenario, ID de prueba, paso, HTTP si está disponible y mensaje seguro. No copiar valores de `.env.local`, token de cliente, Firma secreta ni datos de tarjeta reales.

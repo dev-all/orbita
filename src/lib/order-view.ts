@@ -4,7 +4,7 @@ import type { ProductPackageSuggestion } from "./product-package";
 export interface OrderSummary {
   id: string; number: string; status: OrderState; customerName: string; totalCents: number;
   createdAt: string; shippedAt?: string | null; deliveredAt?: string | null; reservationExpiresAt: string | null; reservationStatus: string;
-  refundPending: boolean; isDemo: boolean; version: number; managed: boolean;
+  refundPending: boolean; isDemo: boolean; version: number; managed: boolean; paymentTest?: boolean;
   shippingQuoted: boolean; channel: string;
 }
 export interface OrderDetail extends OrderSummary {

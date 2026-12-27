@@ -19,12 +19,13 @@ function newRequest() {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
   return { requestKey: crypto.randomUUID(), accessToken: btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "") };
 }
-export function StoreCheckout({ products, reservationMinutes }: { products: Product[]; reservationMinutes: number }) {
+export function StoreCheckout({ products, reservationMinutes, paymentTest = false }: { products: Product[]; reservationMinutes: number; paymentTest?: boolean }) {
+  const pendingOrderKey = paymentTest ? "orbita-pending-test-order" : "orbita-pending-order";
   const ready = useSyncExternalStore(subscribe, () => true, () => false);
   const cart = useCart(); const router = useRouter(); const guard = useUnsavedForm(); const feedback = useFormFeedback();
   const [identity] = useState(() => {
     if (typeof window !== "undefined") {
-      try { const saved = JSON.parse(sessionStorage.getItem("orbita-pending-order") ?? "null");
+      try { const saved = JSON.parse(sessionStorage.getItem(pendingOrderKey) ?? "null");
         if (saved && storeOrderSchema.shape.requestKey.safeParse(saved.requestKey).success && storeOrderSchema.shape.accessToken.safeParse(saved.accessToken).success) return { requestKey: saved.requestKey as string, accessToken: saved.accessToken as string };
       } catch { /* A blocked or cleared session must not prevent creating a new request. */ }
     }
@@ -43,15 +44,15 @@ export function StoreCheckout({ products, reservationMinutes }: { products: Prod
     if (!ready) return;
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
-      let pending = false; try { pending = !!sessionStorage.getItem("orbita-pending-order"); } catch { /* Continue with the in-memory identity. */ }
+      let pending = false; try { pending = !!sessionStorage.getItem(pendingOrderKey); } catch { /* Continue with the in-memory identity. */ }
       if (!pending && recoveryVersion === 0) { setRecovery("ready"); return; }
       try {
         const response = await fetch("/api/checkout/orders/" + identity.accessToken, { cache: "no-store", signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]) });
         if (response.ok) {
           try {
-            const saved = JSON.parse(sessionStorage.getItem("orbita-pending-order") ?? "null");
+            const saved = JSON.parse(sessionStorage.getItem(pendingOrderKey) ?? "null");
             if (saved?.cartSignature === cartSignature(useCart.getState().items)) useCart.getState().clear();
-            sessionStorage.removeItem("orbita-pending-order");
+            sessionStorage.removeItem(pendingOrderKey);
           } catch { /* The private receipt still works. */ }
           useCart.getState().setOpen(false);
           router.replace("/pedido/" + identity.accessToken); return;
@@ -61,7 +62,7 @@ export function StoreCheckout({ products, reservationMinutes }: { products: Prod
       } catch { if (!controller.signal.aborted) setRecovery("error"); }
     }, 0);
     return () => { controller.abort(); window.clearTimeout(timer); };
-  }, [ready, identity.accessToken, recoveryVersion, router]);
+  }, [ready, identity.accessToken, recoveryVersion, router, pendingOrderKey]);
   const review = useCartReview(cart.items, products, ready);
   const lines = reviewCart(cart.items, review.products);
   const subtotal = lines.reduce((sum, line) => sum + (line.variant?.priceCents ?? 0) * line.item.quantity, 0);
@@ -103,17 +104,18 @@ export function StoreCheckout({ products, reservationMinutes }: { products: Prod
       const existing = await fetch("/api/checkout/orders/" + identity.accessToken, { cache: "no-store", signal: AbortSignal.timeout(12000) });
       if (existing.ok) { guard.reset(); cart.setOpen(false); router.replace("/pedido/" + identity.accessToken); return; }
       if (existing.status !== 404) throw new Error();
-      try { sessionStorage.setItem("orbita-pending-order", JSON.stringify({ ...identity, cartSignature: cartSignature(cart.items) })); } catch { /* Retry still keeps the identity in memory. */ }
-      const response = await fetch("/api/checkout/orders", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(parsed.data), signal: AbortSignal.timeout(20000) });
+      try { sessionStorage.setItem(pendingOrderKey, JSON.stringify({ ...identity, cartSignature: cartSignature(cart.items) })); } catch { /* Retry still keeps the identity in memory. */ }
+      const response = await fetch(paymentTest ? "/admin/api/test-orders" : "/api/checkout/orders", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(parsed.data), signal: AbortSignal.timeout(20000) });
       const result = await response.json();
       if (!response.ok) { setError(result.error ?? "No pudimos confirmar la solicitud."); if (response.status === 409) review.retry(); return; }
       guard.reset(); if (cartSignature(useCart.getState().items) === cartSignature(cart.items)) cart.clear(); cart.setOpen(false);
-      try { sessionStorage.removeItem("orbita-pending-order"); } catch { /* The receipt remains available at its private address. */ }
+      try { sessionStorage.removeItem(pendingOrderKey); } catch { /* The receipt remains available at its private address. */ }
       router.push(result.receiptUrl);
     } catch { setError("Se interrumpió la respuesta. Estamos comprobando si tu solicitud se guardó para evitar duplicados."); setRecovery("checking"); setRecoveryVersion((value) => value + 1); }
     finally { setBusy(false); }
   }
   return <main id="contenido" className="container checkout-page"><div className="checkout-heading"><h1>Confirmá tu solicitud</h1><p>Completá tus datos y contanos dónde querés recibir tu compra.</p></div>
+    {paymentTest && <div className="callout" role="status"><strong>Compra de prueba</strong><p>Usás el catálogo de la tienda, sin reservar ni descontar stock real. El pedido aparecerá en Administración → Pedidos → Ver pedidos de prueba. Confirmá allí el envío y su importe para continuar con el pago simulado.</p></div>}
     {ready && recovery === "checking" && <p role="status">Comprobando si tenés una solicitud pendiente…</p>}
     {ready && recovery === "error" && <p role="alert">No pudimos comprobar tu solicitud anterior. <button className="text-button" type="button" onClick={() => { setRecovery("checking"); setRecoveryVersion((value) => value + 1); }}>Volver a comprobar</button> · <Link href={"/pedido/" + identity.accessToken}>Consultar su estado</Link></p>}
     {!ready ? <p role="status">Recuperando tu carrito…</p> : !cart.items.length ? <div className="empty-state"><h2>Tu compra está esperando</h2><Link className="button" href="/#catalogo">Elegir productos</Link></div> : <div className="checkout-grid">

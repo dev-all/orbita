@@ -6,17 +6,19 @@ import { buildMercadoPagoOrder, MercadoPagoError, MercadoPagoWebhookError, merca
   webhookSchema, type MercadoPagoConfig, type PaymentIntent, type PaymentTransport } from "./mercadopago";
 import { accessTokenSchema } from "./store-order-policy";
 import { readRequestJson } from "./request-json";
+import { isPaymentTestOrder, paymentTestOrdersEnabled } from "./payment-test-order";
 
-function eligible(order: { status: string; reservationStatus: string; reservationExpiresAt: Date | null; shippingQuoted: boolean;
-  currency: string; totalCents: number; customerEmail: string | null; isDemo: boolean; createdBy: string | null; deliveryAddress: unknown; payments: { status: string }[] }, now: Date) {
+function eligible(order: { id: string; status: string; reservationStatus: string; reservationExpiresAt: Date | null; shippingQuoted: boolean;
+  currency: string; totalCents: number; customerEmail: string | null; isDemo: boolean; createdBy: string | null; deliveryAddress: unknown; payments: { status: string }[] }, now: Date, environment: "test" | "production") {
   const attention = (order.deliveryAddress as { mercadoPagoAttention?: { active?: boolean } } | null)?.mercadoPagoAttention;
-  return !!order.createdBy && !order.isDemo && order.status === "PENDING" && order.reservationStatus === "ACTIVE" &&
+  return !!order.createdBy && (environment === "test" ? paymentTestOrdersEnabled() && isPaymentTestOrder(order) : !order.isDemo) && order.status === "PENDING" && order.reservationStatus === "ACTIVE" &&
     !!order.reservationExpiresAt && order.reservationExpiresAt.getTime() > now.getTime() + 120000 && order.shippingQuoted &&
     order.currency === "ARS" && order.totalCents > 0 && !!mercadoPagoPayerEmail(order.customerEmail) && !attention?.active && !order.payments.some((payment) => ["APPROVED", "REFUNDED"].includes(payment.status));
 }
 export async function startMercadoPagoCheckout(db: PrismaClient, config: MercadoPagoConfig, token: string, siteUrl: string,
   transport: PaymentTransport = fetch, now: () => Date = () => new Date()) {
-  if (config.environment !== "production" || !config.applicationId || !config.sellerId) throw new MercadoPagoError("DISABLED", "Los pagos de prueba no se aplican a pedidos comerciales.");
+  if (!config.sellerId || (config.environment === "production" ? !config.applicationId : !paymentTestOrdersEnabled()))
+    throw new MercadoPagoError("DISABLED", "El entorno de pago no está habilitado para esta solicitud.");
   if (!accessTokenSchema.safeParse(token).success) throw new OrderError("No encontramos la solicitud.");
   const canonical = new URL(siteUrl);
   if (canonical.protocol !== "https:" || canonical.username || canonical.password || canonical.pathname !== "/" || canonical.search || canonical.hash)
@@ -27,13 +29,14 @@ export async function startMercadoPagoCheckout(db: PrismaClient, config: Mercado
     const rows = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "Order" WHERE "publicTokenHash" = ${tokenHash} FOR UPDATE`;
     const order = rows[0] ? await tx.order.findUnique({ where: { id: rows[0].id }, include: { payments: true, items: true } }) : null;
     const date = now();
-    if (!order || !eligible(order, date)) throw new OrderError("Revisá que el envío esté confirmado y la reserva siga vigente antes de pagar.");
+    if (!order || !eligible(order, date, config.environment)) throw new OrderError("Revisá el modo del pedido, el envío confirmado y la vigencia antes de pagar.");
     const previous = readPaymentIntent(order.deliveryAddress);
     const same = previous && previous.amountCents === order.totalCents && previous.expiresAt === order.reservationExpiresAt!.toISOString() && previous.origin === canonical.origin &&
-      previous.applicationId === config.applicationId && previous.sellerId === config.sellerId;
+      (previous.applicationId ?? null) === config.applicationId && previous.sellerId === config.sellerId && (previous.environment ?? "production") === config.environment;
     if (same && (previous.providerId || date.getTime() - Date.parse(previous.createdAt) <= 30000)) return { order, intent: previous };
     const intent: PaymentIntent = { key: randomUUID(), createdAt: date.toISOString(), expiresAt: order.reservationExpiresAt!.toISOString(),
-      amountCents: order.totalCents, origin: canonical.origin, applicationId: config.applicationId!, sellerId: config.sellerId! };
+      amountCents: order.totalCents, origin: canonical.origin, environment: config.environment,
+      ...(config.applicationId ? { applicationId: config.applicationId } : {}), sellerId: config.sellerId! };
     const previousIntents = readPreviousPaymentIntents(order.deliveryAddress);
     if (previous?.providerId && !previousIntents.some((item) => item.providerId === previous.providerId)) previousIntents.push(previous);
     if (previousIntents.length > 20) throw new OrderError("El pedido requiere revisión antes de preparar otro enlace.");
@@ -53,7 +56,7 @@ export async function startMercadoPagoCheckout(db: PrismaClient, config: Mercado
     const intent = readPaymentIntent(order.deliveryAddress);
     if (!intent || intent.key !== prepared.intent.key) throw new OrderError("La solicitud cambió. Actualizá la página antes de pagar.");
     if (intent.providerId && intent.providerId !== providerOrder.id) throw new OrderError("El enlace de pago requiere revisión.");
-    if (!eligible(order, now()) || order.totalCents !== prepared.intent.amountCents || order.reservationExpiresAt?.toISOString() !== intent.expiresAt)
+    if (!eligible(order, now(), config.environment) || order.totalCents !== prepared.intent.amountCents || order.reservationExpiresAt?.toISOString() !== intent.expiresAt)
       throw new OrderError("La solicitud cambió o su reserva está por vencer. Contactá a la tienda antes de pagar.");
     if (!intent.providerId) {
       await tx.order.update({ where: { id: order.id }, data: { deliveryAddress: { ...(order.deliveryAddress as Prisma.JsonObject),
@@ -79,7 +82,21 @@ export async function receiveMercadoPagoWebhook(request: Request, config: Mercad
     throw new MercadoPagoWebhookError("AUTH", "IDENTITY_MISMATCH", "La notificación no corresponde a esta tienda.");
   if (config.environment === "test") {
     if (event.live_mode) throw new MercadoPagoWebhookError("INPUT", "ENVIRONMENT_MISMATCH", "El entorno de prueba no procesa pagos reales.");
-    // Signed delivery can be tested without reading/writing the commercial database.
+    if (paymentTestOrdersEnabled()) {
+      const client = db();
+      const hintedId = /^TEST-[a-f0-9-]{36}$/.test(event.data.external_reference ?? "") ? event.data.external_reference : undefined;
+      const order = await client.order.findFirst({ where: { isDemo: true, id: { startsWith: "TEST-" }, OR: [
+        { deliveryAddress: { path: ["mercadoPagoCheckout", "providerId"], equals: event.data.id } }, ...(hintedId ? [{ id: hintedId }] : []),
+      ] },
+        select: { id: true, isDemo: true, deliveryAddress: true } });
+      if (order && isPaymentTestOrder(order)) {
+        const resource = await mercadoPagoRequest(config, `/v1/orders/${event.data.id}`, undefined, undefined, transport);
+        if (resource.id !== event.data.id || resource.externalReference !== order.id || resource.sellerId !== event.user_id || resource.applicationId !== event.application_id)
+          throw new MercadoPagoWebhookError("AUTH", "IDENTITY_MISMATCH", "La notificación no corresponde a esta prueba.");
+        const outcome = await reconcile(client, resource, undefined, "test");
+        return { received: true, test: true, applied: outcome === "PAID", duplicate: outcome === "duplicate" };
+      }
+    }
     return { received: true, test: true, applied: false };
   }
   if (!event.live_mode) return { received: true, ignored: true };

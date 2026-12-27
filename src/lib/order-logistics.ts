@@ -8,6 +8,7 @@ export function serviceCarrier(service?: string) {
   return service === "CORREO_ARGENTINO" ? "Correo Argentino" : service === "LOCAL_COURIER" ? "Reparto local" : null;
 }
 export const orderEventLabels: Record<string, string> = {
+  TEST_PAYMENT_STATUS: "Estado del pago de prueba",
   CHECKOUT_STARTED: "Enlace de pago solicitado", CHECKOUT_READY: "Enlace de pago preparado",
   PAYMENT_ATTENTION: "Pago para revisar", PAYMENT_REVIEWED: "Revisión de pago resuelta",
   ORDER_CREATED: "Pedido creado", PACK: "Paquete preparado", QUOTE: "Envío confirmado", PAY: "Pago registrado",

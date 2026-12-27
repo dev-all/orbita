@@ -86,10 +86,12 @@ export function parseMercadoPagoOrder(value: unknown, config: MercadoPagoConfig)
 }
 export interface PaymentIntent {
   key: string; createdAt: string; expiresAt: string; amountCents: number; origin: string;
+  environment?: "test" | "production";
   applicationId?: string; sellerId?: string;
   providerId?: string; checkoutUrl?: string;
 }
 const intentSchema = z.object({ key: z.uuid(), createdAt: z.iso.datetime(), expiresAt: z.iso.datetime(),
+  environment: z.enum(["test", "production"]).optional(),
   amountCents: z.number().int().positive().max(999999999), origin: z.url(), applicationId: z.string().optional(), sellerId: z.string().optional(), providerId: providerId.optional(), checkoutUrl: z.string().optional() });
 export function readPaymentIntent(delivery: unknown): PaymentIntent | null {
   if (!delivery || typeof delivery !== "object" || !("mercadoPagoCheckout" in delivery)) return null;
@@ -143,7 +145,7 @@ export async function mercadoPagoRequest(config: MercadoPagoConfig, path: string
 export const webhookSchema = z.object({ type: z.literal("order"), action: z.string().max(100), live_mode: z.boolean(),
   application_id: z.union([z.string().regex(/^\d{1,30}$/), z.number().int().positive().safe()]).transform(String),
   user_id: z.union([z.string().regex(/^\d{1,30}$/), z.number().int().positive().safe()]).transform(String),
-  data: z.object({ id: providerId }),
+  data: z.object({ id: providerId, external_reference: z.string().max(100).optional() }),
 });
 export function mercadoPagoSignatureIssue(headers: Headers, query: URLSearchParams, secret: string): MercadoPagoSignatureIssue | null {
   const ids = query.getAll("data.id"); const id = ids[0]; const requestId = headers.get("x-request-id");

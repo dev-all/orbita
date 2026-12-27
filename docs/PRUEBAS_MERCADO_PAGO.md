@@ -19,7 +19,7 @@ La vuelta del navegador desde Mercado Pago no marca el pedido como pagado: se us
 | MERCADOPAGO_ENV | Comportamiento |
 | --- | --- |
 | `disabled` o sin definir | Se conserva el circuito manual; no se ofrece el botón de pago online |
-| `test` | Permite recibir y validar notificaciones de prueba firmadas; responde indicando que no aplicó pagos. No consulta ni modifica pedidos comerciales y no ofrece pago de prueba sobre ellos |
+| `test` | Valida notificaciones sin acreditar pedidos comerciales. Con `MERCADOPAGO_TEST_ORDERS_ENABLED=true` permite conciliar exclusivamente pedidos administrativos marcados Prueba, sin inventario físico ni ventas reales |
 | `production` | Habilita el flujo comercial cuando existen credenciales e identidades completas; requiere homologación y credenciales del vendedor real |
 
 Un Access Token que empieza con `APP_USR` puede pertenecer a Prueba. El modo se elige explícitamente y la respuesta de Mercado Pago se valida; el prefijo del token no se usa como prueba de ambiente.
@@ -136,7 +136,7 @@ No marcar un pedido como pagado únicamente porque la URL de retorno incluya `st
 
 ## Prueba del recorrido de pago
 
-El procedimiento de [prueba del flujo de pago](PRUEBA_FLUJO_PAGO.md) permite crear una order externa de prueba, completar el checkout y consultar su estado con `payments:test:create` y `payments:test:status`. No crea fixtures ni pagos de prueba en la base comercial. El email del comprador se envía en `payer.email`, obligatorio para Checkout Pro. Una respuesta inicial `created` puede omitir `status_detail` y `total_paid_amount`; se acepta esa ausencia únicamente en creación y nunca para acreditar.
+El procedimiento principal de [prueba del flujo de pago](PRUEBA_FLUJO_PAGO.md#a-compra-completa-con-un-pedido-de-órbita) utiliza un pedido administrativo identificado como Prueba en la misma base, con productos del catálogo y sin modificar inventario físico ni ventas reales. Requiere la activación explícita `MERCADOPAGO_TEST_ORDERS_ENABLED=true` y acceso administrativo. Los comandos `payments:test:create` y `payments:test:status` conservan el ensayo aislado opcional, que no se vincula a esos pedidos. El email del comprador se envía en `payer.email`, obligatorio para Checkout Pro. Una respuesta inicial `created` puede omitir `status_detail` y `total_paid_amount`; se acepta esa ausencia únicamente en creación y nunca para acreditar.
 
 ## 6. Preparar la habilitación comercial posterior
 

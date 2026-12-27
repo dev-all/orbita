@@ -1,5 +1,17 @@
 # Estado técnico y validaciones
 
+## Compra completa con pedido de prueba de Órbita
+
+Se conectó el recorrido administrativo de carrito/formulario con un pedido marcado Prueba, confirmación de envío, comprobante privado, enlace y conciliación de Mercado Pago test en la misma base. Requiere activación explícita `MERCADOPAGO_TEST_ORDERS_ENABLED=true` además de modo test, y cuenta administrativa autorizada para crear y pedir el enlace. La clave del comprobante no permite convertir un pedido comercial en prueba. La API de pago comercial conserva el bloqueo de credenciales test.
+
+Los nuevos pedidos usan ID interno TEST, número PRUEBA, isDemo=true y un marcador de inventario virtual guardado por el servidor. Se crea un cliente también marcado Prueba sin modificar clientes existentes. Se utilizan las variantes reales del catálogo con precios del servidor; no se escriben productos ficticios. La reserva, aprobación, cancelación y vencimiento de estas pruebas no modifican Variant, Product ni StockMovement. Los contadores comerciales existentes filtran isDemo=false. Se bloquean pago manual, preparación, despacho y devolución reales desde esa ficha.
+
+Verificaciones en memoria: creación y repetición sin duplicar pedido/cliente, envío confirmado, enlace con email e importe del catálogo, aprobación duplicada con una sola acreditación de prueba, comprobante actualizado sin email privado, cancelación y vencimiento sin tocar inventario, bloqueo de activación implícita y rechazo de un recurso test sobre un pedido comercial o ambiente production. `npm test`: **119 aprobadas, 0 fallos**; `npx tsc --noEmit` y lint aprobados durante la implementación. Los verificadores nuevos no se conectaron a la base real ni realizaron pagos externos.
+
+La activación local se agregó únicamente a `.env.local`, conservando las demás variables. No se cambiaron variables remotas ni se publicó desde esta sesión. Falta el recorrido autenticado con Google y un pedido creado voluntariamente por el operador después de publicar; procedimiento en [PRUEBA_FLUJO_PAGO.md](PRUEBA_FLUJO_PAGO.md).
+
+Validación final de esta etapa: `npm run build` aprobado con TypeScript y standalone generado, incluidas `/admin/compra-de-prueba`, `/admin/api/test-orders` y `/admin/api/test-orders/[token]/payment`. `npm run test:admin:http` aprobado: ingreso anónimo 200 en 2037 ms, pedidos protegidos 200 en 3855 ms, ambas APIs de prueba rechazan al anónimo con 403 y el mensaje de acceso administrativo, redirecciones de Clerk correctas y vuelta anónima en 2653 ms. El verificador solo comprueba acceso denegado, no crea pedidos ni pagos. Se verificaron 48 enlaces locales en seis documentos y `git diff --check` sin errores. No se instaló ninguna dependencia ni se requiere migración.
+
 ## Preparación y apertura del checkout real de prueba
 
 - Consulta autenticada a `/users/me`: HTTP 200; vendedor identificado como `test_user` y país MLA. No se imprimieron email, nombre, credenciales ni el cuerpo privado de la cuenta.

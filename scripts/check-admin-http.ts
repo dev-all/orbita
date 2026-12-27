@@ -57,6 +57,18 @@ async function checkDocument(base: URL, frontendOrigin: string, path: string) {
   console.log(`${path}: redirección de verificación de Clerk correcta (${Date.now() - started} ms).`);
 }
 
+async function checkPaymentTestApi(base: URL) {
+  const origin = new URL(process.env.NEXT_PUBLIC_SITE_URL || base.origin).origin;
+  for (const path of ["/admin/api/test-orders", `/admin/api/test-orders/${"a".repeat(43)}/payment`]) {
+    const response = await fetch(new URL(path, base), { method: "POST", headers: { Origin: origin, Accept: "application/json" },
+      redirect: "manual", signal: AbortSignal.timeout(requestTimeout) });
+    const body = await response.json();
+    if (response.status !== 403 || typeof body.error !== "string" || !body.error.startsWith("Ingresá"))
+      throw new AdminCheckError("La API de compra de prueba no rechazó el acceso anónimo como se esperaba.");
+  }
+  console.log("Compra de prueba: creación y pago rechazados sin sesión administrativa (403), sin consultar pedidos ni crear pagos.");
+}
+
 async function checkAnonymousReturn(base: URL, frontendOrigin: string) {
   const allowedOrigins = new Set([base.origin, frontendOrigin]);
   const cookies = new Map<string, Map<string, string>>();
@@ -109,6 +121,7 @@ async function main() {
     await waitForServer(base, child, () => spawnFailed);
     await checkSignedOut(base, "/admin/ingresar", "Acceso de administración");
     await checkSignedOut(base, "/admin/pedidos", "Acceso a pedidos");
+    await checkPaymentTestApi(base);
     await checkDocument(base, frontendOrigin, "/admin/ingresar");
     await checkDocument(base, frontendOrigin, "/admin/pedidos");
     await checkAnonymousReturn(base, frontendOrigin);

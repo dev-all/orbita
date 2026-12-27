@@ -19,3 +19,10 @@ test("un pedido pendiente de cotización o ya pagado no ofrece un cobro nuevo", 
     assert.ok(!html.includes("Pagar con Mercado Pago"));
   }
 });
+test("el comprobante distingue el pedido de prueba y su aprobación sin presentarlo como una venta real", () => {
+  const pending = renderToStaticMarkup(createElement(StoreOrderReceipt, { initial: { ...initial, paymentTest: true, testPaymentResult: null }, token: "a".repeat(43) }));
+  assert.ok(pending.includes("Pedido de prueba")); assert.ok(pending.includes("Probar pago con Mercado Pago"));
+  assert.ok(!pending.includes("Productos reservados hasta"));
+  const paid = renderToStaticMarkup(createElement(StoreOrderReceipt, { initial: { ...initial, status: "PAID", paymentTest: true, testPaymentResult: null, canPayOnline: false }, token: "a".repeat(43) }));
+  assert.ok(paid.includes("Pago de prueba aprobado")); assert.ok(!paid.includes("Probar pago con Mercado Pago"));
+});

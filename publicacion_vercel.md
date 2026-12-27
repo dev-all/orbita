@@ -28,6 +28,8 @@ No guardar `.env.local` en GitHub. No pegar contraseñas, conexiones de base ni 
 
 ## 3. Preparar Neon
 
+Para habilitar temporalmente el recorrido de compra con pedido de prueba, publicar la versión que lo incluye y configurar en Vercel `MERCADOPAGO_ENV=test` y `MERCADOPAGO_TEST_ORDERS_ENABLED=true`, manteniendo las claves de Prueba. Hacer redeploy. El acceso es administrativo y se explica en [prueba del flujo de pago](docs/PRUEBA_FLUJO_PAGO.md). No activar production para probar ni crear otra base. Al terminar, deshabilitar la segunda opción y desplegar de nuevo.
+
 Para Órbita se conserva la base comercial actual por decisión del titular; no crear una rama ni una base paralela para este procedimiento:
 
 1. Abrir el proyecto en Neon.
