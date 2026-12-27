@@ -20,7 +20,7 @@ Esta guía concentra decisiones, alcance, dependencias y trabajo futuro. Las fec
 | Despacho | San Miguel, Buenos Aires; código postal informado por el usuario: 1643 | Verificar correspondencia con domicilio antes de cotizar |
 | Entregas | Reparto a domicilio y envíos nacionales | Confirmado; tarifas y zonas pendientes |
 | Atención presencial | Sin local abierto al público | Confirmado; no ofrecer retiro público por defecto |
-| Cobros | Mercado Pago | Confirmado; cuentas y credenciales pendientes |
+| Cobros | Mercado Pago | Credenciales de prueba validadas; checkout en revisión, pendiente de confirmar pago y homologar |
 | Facturación | Definir circuito con responsable contable | Pendiente antes de operar |
 | WhatsApp | Contacto y registro manual de pedidos en el panel | Primera versión propuesta |
 | Mercado Libre | Integración y sincronización automáticas después del lanzamiento | Confirmado |
@@ -176,7 +176,7 @@ Este cronograma contempla tareas en paralelo cuando no dependen entre sí; no im
 
 Decisión del titular del **11/12/2026**: liberación de reservas aceptada para la primera etapa; la frecuencia se reevaluará al pasar al VPS. Se mantiene el programador actual y se continúa con pagos automáticos mientras se esperan los accesos de Correo. No se requiere resolver ahora los intervalos de GitHub para continuar el desarrollo.
 
-Para preparar pagos, seguir [Crear la aplicación de Órbita en Mercado Pago](docs/CONFIGURAR_MERCADO_PAGO.md): aplicación Checkout Pro, selector Prueba y Access Token local. La firma de Webhooks y la validación de notificaciones se completarán después de implementar el receptor; no se crean pedidos ficticios en la base comercial para obtener credenciales.
+Para preparar pagos, seguir [Crear la aplicación de Órbita en Mercado Pago](docs/CONFIGURAR_MERCADO_PAGO.md). El receptor ya está implementado y la corrección de mayúsculas de la firma está activa en el dominio publicado. Para probar el checkout, seguir [Prueba del flujo de pago](docs/PRUEBA_FLUJO_PAGO.md): cuenta test argentina verificada por API, order externa por $1.000 simulados y comandos de creación/consulta sin escribir en la base comercial. El formulario llegó a la revisión de una cuota con tarjeta oficial de prueba; falta confirmar Pagar, verificar acreditación y notificación, y recorrer rechazo/pendiente. Los últimos ajustes de email obligatorio y la nueva página de retorno requieren publicación.
 
 **15/12/2026 — pagos:** implementados localmente el receptor firmado de Orders, el enlace del total confirmado desde el comprobante, la conciliación transaccional de acreditación/stock y las incidencias para revisión. El titular obtuvo las claves; falta completar el entorno local, publicación y homologación real. `MERCADOPAGO_ENV` queda disabled por defecto; test solo valida notificaciones sin escrituras comerciales. Producción exige credenciales e IDs de vendedor/aplicación. No se crean otras bases ni se ejecutan cobros de prueba sobre pedidos comerciales. Seguir [Pruebas de Mercado Pago](docs/PRUEBAS_MERCADO_PAGO.md).
 

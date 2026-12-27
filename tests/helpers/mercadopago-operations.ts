@@ -8,7 +8,7 @@ import { storeOrderReceipt } from "../../src/lib/store-order-service";
 import { MercadoPagoError, type MercadoPagoConfig, type MercadoPagoOrder } from "../../src/lib/mercadopago";
 
 type MemoryOrder = { id: string; number: string; status: string; reservationStatus: string; reservationExpiresAt: Date; shippingQuoted: boolean;
-  currency: string; totalCents: number; subtotalCents: number; shippingCents: number; version: number; createdBy: string; isDemo: boolean;
+  currency: string; customerEmail: string; totalCents: number; subtotalCents: number; shippingCents: number; version: number; createdBy: string; isDemo: boolean;
   deliveryAddress: Record<string, unknown>; payments: { id: string; externalId: string; provider: string; status: string; amountCents: number }[];
   items: { variantId: string; productName: string; unitPriceCents: number; quantity: number; sourcing: string }[] };
 const now = new Date("2026-12-15T12:00:00.000Z"); const id = "ORD0123456789ABCDEFGHIJ";
@@ -16,7 +16,7 @@ const config: MercadoPagoConfig = { environment: "production", accessToken: "UNI
 const token = "a".repeat(43);
 function fixture(): MemoryOrder {
   return { id: "memory-order", number: "ORB-MEMORY", status: "PENDING", reservationStatus: "ACTIVE", reservationExpiresAt: new Date(now.getTime() + 7200000), shippingQuoted: true,
-    currency: "ARS", totalCents: 11000, subtotalCents: 10000, shippingCents: 1000, version: 0, createdBy: "SYSTEM:WEB_CHECKOUT", isDemo: false,
+    currency: "ARS", customerEmail: "buyer@example.com", totalCents: 11000, subtotalCents: 10000, shippingCents: 1000, version: 0, createdBy: "SYSTEM:WEB_CHECKOUT", isDemo: false,
     deliveryAddress: { recipientDni: "30123456" }, payments: [], items: [{ variantId: "variant-one", productName: "Artículo", unitPriceCents: 10000, quantity: 1, sourcing: "STOCK" }] };
 }
 // Serializable in-memory transaction fake. No Prisma client/adapter is instantiated.
@@ -147,10 +147,10 @@ async function main() {
   process.env.MERCADOPAGO_SELLER_ID = "456"; process.env.NEXT_PUBLIC_SITE_URL = "https://shop-orbita.vercel.app";
   const receiptDb = { order: { findUnique: async () => ({ number: "ORB-MEMORY", status: "PENDING", shippingQuoted: true,
     subtotalCents: 10000, shippingCents: 1000, totalCents: 11000, reservationExpiresAt: new Date(Date.now() + 3600000), reservationStatus: "ACTIVE", carrier: null,
-    trackingCode: null, items: [], deliveryAddress: withIntent().deliveryAddress, payments: [] }) } } as unknown as PrismaClient;
+    trackingCode: null, customerEmail: "buyer@example.com", items: [], deliveryAddress: withIntent().deliveryAddress, payments: [] }) } } as unknown as PrismaClient;
   const receipt = await storeOrderReceipt(receiptDb, token);
   assert.equal(receipt?.canPayOnline, false);
-  for (const privateValue of ["recipientDni", "30123456", "mercadoPagoCheckout", "checkoutUrl", "payments"]) assert.equal(JSON.stringify(receipt).includes(privateValue), false);
+  for (const privateValue of ["recipientDni", "30123456", "mercadoPagoCheckout", "checkoutUrl", "payments", "customerEmail", "buyer@example.com"]) assert.equal(JSON.stringify(receipt).includes(privateValue), false);
   const originalFetch = globalThis.fetch;
   const originalInfo = console.info; const originalWarn = console.warn;
   const diagnostics: string[] = [];

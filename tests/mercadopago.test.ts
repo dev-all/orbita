@@ -29,6 +29,14 @@ test("importes no admiten redondeos, exponentes ni cantidades negativas", () => 
   assert.equal(paymentCents("110.25"), 11025); assert.equal(paymentCents("0.01"), 1);
   for (const value of ["1e3", "-1", "1.234", " 1", "99999999", "NaN"]) assert.throws(() => paymentCents(value));
 });
+test("creación real admite campos de pago aún ausentes; acreditación siempre los exige", () => {
+  const created = { ...body, status: "created", status_detail: undefined, total_paid_amount: undefined, transactions: undefined };
+  const parsed = parseMercadoPagoOrder(created, config);
+  assert.equal(parsed.statusDetail, "created"); assert.equal(parsed.paidCents, 0); assert.equal(parsed.approved, false);
+  assert.throws(() => parseMercadoPagoOrder({ ...body, total_paid_amount: undefined }, config));
+  assert.throws(() => parseMercadoPagoOrder({ ...body, status_detail: undefined }, config));
+  assert.throws(() => parseMercadoPagoOrder({ ...body, status: "processing", total_paid_amount: undefined }, config));
+});
 test("firma de Orders conserva mayúsculas según el manifiesto del SDK oficial", () => {
   // Fixed public fixture: not produced by the application helper or a real credential.
   // SDK contract: https://github.com/mercadopago/sdk-nodejs/blob/master/src/utils/webhook/index.ts
@@ -66,9 +74,12 @@ test("firma vincula ID de URL, request ID y timestamp y rechaza parámetros ambi
 });
 test("el pedido del proveedor usa precios del servidor, suma envío y URLs de retorno de Orders API", () => {
   const intent = { key: "11111111-1111-4111-8111-111111111111", createdAt: "2026-12-15T12:00:00.000Z", expiresAt: "2026-12-15T14:00:00.000Z", amountCents: 11025, origin: "https://shop-orbita.vercel.app" };
-  const order = { id: "order-one", number: "ORB-ONE", subtotalCents: 10000, shippingCents: 1025, items: [{ productName: "Artículo", unitPriceCents: 5000, quantity: 2 }] };
+  const order = { id: "order-one", number: "ORB-ONE", customerEmail: "buyer@example.com", subtotalCents: 10000, shippingCents: 1025, items: [{ productName: "Artículo", unitPriceCents: 5000, quantity: 2 }] };
   const result = buildMercadoPagoOrder(intent, order, "a".repeat(43));
   assert.equal(result.total_amount, "110.25"); assert.equal(result.items.length, 2);
+  assert.equal(result.payer.email, "buyer@example.com");
+  assert.throws(() => buildMercadoPagoOrder(intent, { ...order, customerEmail: null }, "a".repeat(43)));
+  assert.throws(() => buildMercadoPagoOrder(intent, { ...order, customerEmail: "invalid" }, "a".repeat(43)));
   assert.equal(result.config.online.success_url, `https://shop-orbita.vercel.app/pedido/${"a".repeat(43)}`);
   assert.equal(result.expiration_time, "PT7140S");
   assert.throws(() => buildMercadoPagoOrder(intent, { ...order, shippingCents: 0 }, "a".repeat(43)));

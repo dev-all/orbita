@@ -2,17 +2,17 @@ import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { OrderError, reconcileMercadoPagoOrder } from "./order-service";
-import { buildMercadoPagoOrder, MercadoPagoError, MercadoPagoWebhookError, mercadoPagoRequest, mercadoPagoSignatureIssue, readPaymentIntent, readPreviousPaymentIntents,
+import { buildMercadoPagoOrder, MercadoPagoError, MercadoPagoWebhookError, mercadoPagoRequest, mercadoPagoSignatureIssue, mercadoPagoPayerEmail, readPaymentIntent, readPreviousPaymentIntents,
   webhookSchema, type MercadoPagoConfig, type PaymentIntent, type PaymentTransport } from "./mercadopago";
 import { accessTokenSchema } from "./store-order-policy";
 import { readRequestJson } from "./request-json";
 
 function eligible(order: { status: string; reservationStatus: string; reservationExpiresAt: Date | null; shippingQuoted: boolean;
-  currency: string; totalCents: number; isDemo: boolean; createdBy: string | null; deliveryAddress: unknown; payments: { status: string }[] }, now: Date) {
+  currency: string; totalCents: number; customerEmail: string | null; isDemo: boolean; createdBy: string | null; deliveryAddress: unknown; payments: { status: string }[] }, now: Date) {
   const attention = (order.deliveryAddress as { mercadoPagoAttention?: { active?: boolean } } | null)?.mercadoPagoAttention;
   return !!order.createdBy && !order.isDemo && order.status === "PENDING" && order.reservationStatus === "ACTIVE" &&
     !!order.reservationExpiresAt && order.reservationExpiresAt.getTime() > now.getTime() + 120000 && order.shippingQuoted &&
-    order.currency === "ARS" && order.totalCents > 0 && !attention?.active && !order.payments.some((payment) => ["APPROVED", "REFUNDED"].includes(payment.status));
+    order.currency === "ARS" && order.totalCents > 0 && !!mercadoPagoPayerEmail(order.customerEmail) && !attention?.active && !order.payments.some((payment) => ["APPROVED", "REFUNDED"].includes(payment.status));
 }
 export async function startMercadoPagoCheckout(db: PrismaClient, config: MercadoPagoConfig, token: string, siteUrl: string,
   transport: PaymentTransport = fetch, now: () => Date = () => new Date()) {

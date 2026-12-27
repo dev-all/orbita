@@ -32,11 +32,15 @@ export function paymentCents(value: string): number {
   return cents;
 }
 export const paymentDecimal = (cents: number) => `${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, "0")}`;
+export function mercadoPagoPayerEmail(value: unknown) {
+  const parsed = z.email().max(254).safeParse(typeof value === "string" ? value.trim().toLowerCase() : value);
+  return parsed.success ? parsed.data : null;
+}
 const providerId = z.string().regex(/^ORD[A-Za-z0-9]{8,80}$/);
 const price = z.string().refine((value) => { try { paymentCents(value); return true; } catch { return false; } });
 const orderResponseSchema = z.object({ id: providerId, type: z.literal("online"), processing_mode: z.literal("manual"),
-  status: z.string().min(1).max(60), status_detail: z.string().max(100), external_reference: z.string().min(1).max(100),
-  total_amount: price, total_paid_amount: price, currency: z.literal("ARS"), country_code: z.literal("ARG"),
+  status: z.string().min(1).max(60), status_detail: z.string().max(100).optional(), external_reference: z.string().min(1).max(100),
+  total_amount: price, total_paid_amount: price.optional(), currency: z.literal("ARS"), country_code: z.literal("ARG"),
   user_id: z.union([z.string().regex(/^\d{1,30}$/), z.number().int().positive().safe()]).transform(String),
   integration_data: z.object({ application_id: z.union([z.string().regex(/^\d{1,30}$/), z.number().int().positive().safe()]).transform(String) }),
   checkout_url: z.string().optional(),
@@ -63,17 +67,20 @@ export function parseMercadoPagoOrder(value: unknown, config: MercadoPagoConfig)
   const parsed = orderResponseSchema.safeParse(value);
   if (!parsed.success) throw new MercadoPagoError("RESPONSE", "Mercado Pago devolvió información que requiere revisión.");
   const data = parsed.data;
+  // The live API omits these fields on a newly created order. Never infer them for an accreditation.
+  if (data.status !== "created" && (data.status_detail === undefined || data.total_paid_amount === undefined))
+    throw new MercadoPagoError("RESPONSE", "Mercado Pago devolvió un estado de pago incompleto. Se volverá a verificar.");
   if (data.id.startsWith("ORDTST") !== (config.environment === "test") ||
     (config.sellerId && data.user_id !== config.sellerId) || (config.applicationId && data.integration_data.application_id !== config.applicationId))
     throw new MercadoPagoError("RESPONSE", "La cuenta o el ambiente del pago no corresponde a esta tienda.");
-  const amountCents = paymentCents(data.total_amount); const paidCents = paymentCents(data.total_paid_amount);
+  const amountCents = paymentCents(data.total_amount); const paidCents = paymentCents(data.total_paid_amount ?? "0.00");
   const accredited = data.transactions?.payments.filter((payment) => payment.status === "processed" && payment.status_detail === "accredited") ?? [];
   const approved = data.status === "processed" && data.status_detail === "accredited";
   if (approved && (amountCents <= 0 || paidCents !== amountCents || !accredited.length ||
     accredited.reduce((sum, payment) => sum + paymentCents(payment.paid_amount), 0) !== amountCents))
     throw new MercadoPagoError("RESPONSE", "El pago recibido no coincide con el importe acreditado.");
   return { id: data.id, externalReference: data.external_reference, amountCents, paidCents, currency: data.currency,
-    sellerId: data.user_id, applicationId: data.integration_data.application_id, status: data.status, statusDetail: data.status_detail,
+    sellerId: data.user_id, applicationId: data.integration_data.application_id, status: data.status, statusDetail: data.status_detail ?? "created",
     approved, checkoutUrl: data.checkout_url ? validateCheckoutUrl(data.checkout_url, data.id) : null,
     paymentReferences: accredited.flatMap((payment) => [payment.reference?.id, payment.reference_id].filter((value): value is string => !!value)) };
 }
@@ -96,9 +103,11 @@ export function readPreviousPaymentIntents(delivery: unknown): PaymentIntent[] {
   const parsed = z.array(intentSchema).max(20).safeParse(delivery.mercadoPagoPreviousCheckouts);
   return parsed.success ? parsed.data : [];
 }
-export function buildMercadoPagoOrder(intent: PaymentIntent, order: { id: string; number: string; subtotalCents: number; shippingCents: number;
+export function buildMercadoPagoOrder(intent: PaymentIntent, order: { id: string; number: string; subtotalCents: number; shippingCents: number; customerEmail: string | null;
   items: { productName: string; quantity: number; unitPriceCents: number }[] }, token: string) {
   const returnUrl = new URL(`/pedido/${token}`, intent.origin).toString();
+  const email = mercadoPagoPayerEmail(order.customerEmail);
+  if (!email) throw new MercadoPagoError("INPUT", "Completá un email válido antes de preparar el pago.");
   const duration = Math.floor((Date.parse(intent.expiresAt) - Date.parse(intent.createdAt)) / 1000) - 60;
   const items = [...order.items.map((item) => ({ title: item.productName.slice(0, 120), quantity: item.quantity, unit_price: paymentDecimal(item.unitPriceCents) })),
     ...(order.shippingCents > 0 ? [{ title: "Envío acordado", quantity: 1, unit_price: paymentDecimal(order.shippingCents) }] : [])];
@@ -106,7 +115,7 @@ export function buildMercadoPagoOrder(intent: PaymentIntent, order: { id: string
     items.reduce((sum, item) => sum + paymentCents(item.unit_price) * item.quantity, 0) !== intent.amountCents)
     throw new MercadoPagoError("CONFLICT", "Revisá el total y la vigencia de la reserva antes de pagar.");
   return { type: "online", processing_mode: "manual", external_reference: order.id,
-    total_amount: paymentDecimal(intent.amountCents), description: `Órbita · ${order.number}`, expiration_time: `PT${duration}S`, items,
+    total_amount: paymentDecimal(intent.amountCents), description: `Órbita · ${order.number}`, expiration_time: `PT${duration}S`, items, payer: { email },
     config: { online: { success_url: returnUrl, pending_url: returnUrl, failure_url: returnUrl, auto_return: "approved" } } };
 }
 export type PaymentTransport = (url: string, init: RequestInit) => Promise<Response>;

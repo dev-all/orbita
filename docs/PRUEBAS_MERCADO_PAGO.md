@@ -91,7 +91,7 @@ Se comprobó una entrega no real firmada desde esta PC contra el receptor public
 
 Los registros posteriores identificaron primero `INVALID_DATA_ID` y, tras corregir el ID, `SIGNATURE_MISMATCH`. Se encontró y corrigió un error del receptor: convertía `data.id` a minúsculas antes de calcular HMAC. El [SDK oficial de Node](https://github.com/mercadopago/sdk-nodejs/blob/master/src/utils/webhook/index.ts) conserva exactamente las mayúsculas/minúsculas recibidas; Mercado Pago documentó la misma corrección en [su SDK de PHP](https://github.com/mercadopago/sdk-php/pull/621). Ahora se conserva el ID original, sin aceptar variantes alternativas de la firma. Un fixture público fijo con ID `ORDTST…` reprodujo el rechazo antes de corregirlo y es aceptado después; una firma calculada con el ID convertido sigue siendo rechazada.
 
-**Publicar esta corrección y repetir la simulación antes de cambiar claves.** Mantener `MERCADOPAGO_ENV=test` y usar el Data ID `ORDTST01M4V4VSXCTN8ZN1FJ02KKMFGE` completo. La recepción desde el simulador sigue pendiente de comprobar después del despliegue; una diferencia adicional de secreto sigue siendo posible y solo se revisará si persiste `SIGNATURE_MISMATCH` con la versión corregida.
+**La corrección ya está comprobada en el receptor publicado:** una prueba posterior desde esta PC, con el mismo cuerpo aportado por el titular y la firma con ID original, respondió 200 en 816 ms, `received=true`, `test=true`, `applied=false`. Traza `5dc88094-f59a-4a4e-89c5-aa5308e912aa`. Mantener `MERCADOPAGO_ENV=test` y usar el Data ID `ORDTST01M4V4VSXCTN8ZN1FJ02KKMFGE` completo. El JSON del evento compartido por el titular no incluye su respuesta HTTP: para confirmar el envío originado por Mercado Pago se necesita su respuesta 200 o el registro `TEST_ACCEPTED` correspondiente. Una diferencia adicional de secreto solo se revisará si persiste `SIGNATURE_MISMATCH` con la versión corregida.
 
 El receptor ahora genera un registro JSON con `event: "mercadopago.webhook"`, `status`, `reason` y `traceId`. El identificador también se devuelve en el encabezado `X-Orbita-Trace-Id`. No registra firma, claves, cuerpo, URL completa, identificadores de pago ni datos del cliente. **Estos diagnósticos nuevos requieren publicar este cambio y esperar Ready** antes de repetir la simulación.
 
@@ -133,6 +133,10 @@ Si todavía no hay un Data ID adecuado en la simulación de Mercado Pago, comple
 | Botón rechaza un pago cuando la reserva está por vencer | Requiere más de dos minutos disponibles; revisar la solicitud con el equipo |
 
 No marcar un pedido como pagado únicamente porque la URL de retorno incluya `status=approved`. No copiar claves en una URL, una captura ni el chat.
+
+## Prueba del recorrido de pago
+
+El procedimiento de [prueba del flujo de pago](PRUEBA_FLUJO_PAGO.md) permite crear una order externa de prueba, completar el checkout y consultar su estado con `payments:test:create` y `payments:test:status`. No crea fixtures ni pagos de prueba en la base comercial. El email del comprador se envía en `payer.email`, obligatorio para Checkout Pro. Una respuesta inicial `created` puede omitir `status_detail` y `total_paid_amount`; se acepta esa ausencia únicamente en creación y nunca para acreditar.
 
 ## 6. Preparar la habilitación comercial posterior
 

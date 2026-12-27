@@ -15,6 +15,8 @@
     "shipping:emulate": "tsx scripts/emulate-shipping.ts",
     "payments:check": "tsx scripts/check-payments-environment.ts",
     "payments:emulate": "node --conditions=react-server --import tsx tests/helpers/mercadopago-operations.ts",
+    "payments:test:create": "tsx scripts/test-mercadopago.ts create",
+    "payments:test:status": "tsx scripts/test-mercadopago.ts status",
     "test:admin:http": "tsx scripts/check-admin-http.ts",
     "test:media:db": "node --conditions=react-server --import tsx scripts/check-media-persistence.ts",
     "test:catalog:db": "node --conditions=react-server --import tsx scripts/check-catalog-persistence.ts",

@@ -10,4 +10,5 @@ next-env.d.ts
 src/generated/prisma/
 .vercel/
 backups/
+.payment-qa/
 *.log

@@ -1,12 +1,29 @@
 # Estado técnico y validaciones
 
+## Preparación y apertura del checkout real de prueba
+
+- Consulta autenticada a `/users/me`: HTTP 200; vendedor identificado como `test_user` y país MLA. No se imprimieron email, nombre, credenciales ni el cuerpo privado de la cuenta.
+- Se añadió `payer.email` a la creación de Checkout Pro, obligatorio según la documentación actual. Se usa el email válido del pedido guardado; los pedidos antiguos sin email no ofrecen pago online. La consulta privada del comprobante utiliza ese campo internamente pero lo excluye de su respuesta pública.
+- Creación efectiva de la order externa de prueba: HTTP 201, ID `ORDTST01MAW2HXBSCQGV1DTKR4J6199P`, importe $1.000 ARS, estado created. La API real omite `status_detail` y `total_paid_amount` en esta respuesta inicial. El validador ahora permite esa ausencia solo en created; no infiere importes de acreditación para otros estados.
+- El primer intento creó el recurso pero el validador anterior rechazó la respuesta incompleta. La recuperación usó la misma clave y el mismo cuerpo. El recurso se guardó en `.payment-qa/approved.json`, excluido de Git, sin tokens. No se crearon pedidos, reservas, clientes ni movimientos en PostgreSQL.
+- `payments:test:status`: consulta autenticada correcta del mismo recurso, todavía `status=created`, `approved=false`. No se considera pagado por haber generado o abierto el enlace.
+- Se abrió el checkout del proveedor sin iniciar sesión, se ingresó la tarjeta Visa oficial de prueba con titular APRO y DNI de ejemplo y se seleccionó una cuota de $1.000. Se llegó a Revisá tu pago. El botón Pagar todavía no se pulsó; la pantalla indica que al hacerlo se aceptan los términos de Mercado Pago. No se guardaron tarjetas ni se aceptaron esos términos mediante la automatización.
+- `npm test`: **116 aprobadas, 0 fallos**. Incluye validación de vendedor test/país, bloqueo de producción antes de la red, reintentos idempotentes, estado consultado, aislamiento de la base, obligatoriedad del email y respuesta real inicial sin campos de pago. Lint completo aprobado, más verificación dirigida de los últimos ajustes y `git diff --check`.
+- `npm run build`: aprobado con TypeScript y standalone preparado; incluye `/pruebas/pago`. Dependencias consistentes con el lockfile, sin paquetes nuevos ni migraciones. Los archivos de sesión de QA están excluidos de Git. Estos últimos cambios siguen locales, pendientes de publicación.
+
+Procedimiento: [prueba del flujo de pago](PRUEBA_FLUJO_PAGO.md). Pendientes: publicar los últimos cambios, incluido el retorno `/pruebas/pago`, confirmar la aprobación de prueba, consultar la acreditación real de sandbox y verificar la notificación originada por ese pago. Después quedan los escenarios rechazado y pendiente; la homologación comercial continúa sin activar.
+
+## Receptor publicado: prueba con el contenido aportado por el titular
+
+Se volvió a enviar el mismo contenido de notificación compartido por el titular, con `live_mode=false`, ID `ORDTST01M4V4VSXCTN8ZN1FJ02KKMFGE` y firma calculada conservando sus mayúsculas originales. El receptor publicado respondió **HTTP 200 en 816 ms**, `received=true`, `test=true`, `applied=false`. Traza: `5dc88094-f59a-4a4e-89c5-aa5308e912aa`. Esto confirma que la corrección ya está activa y que ese cuerpo es aceptado en test. No se consultó la API de pagos ni se aplicaron pagos o escrituras comerciales. El envío fue generado desde esta PC con el secreto local; el JSON compartido por el titular es el cuerpo del evento, no la respuesta HTTP de Mercado Pago. La recepción desde el simulador del proveedor se confirma con su respuesta 200 o el registro `TEST_ACCEPTED` correspondiente a ese envío.
+
 ## Corrección de firma de Orders: conservar el Data ID
 
 Los logs del proveedor mostraron `INVALID_DATA_ID` para el ID numérico y después `SIGNATURE_MISMATCH` con el ID de formato válido. Al comparar el receptor con el código y las pruebas del SDK oficial de Node se identificó una diferencia reproducible: nuestro manifiesto aplicaba `toLowerCase()` a `data.id`; el SDK conserva su valor original. La corrección elimina esa conversión. No se desactiva la firma ni se aceptan dos versiones del manifiesto para el mismo ID. Se actualizó el emulador para usar el contrato correcto y se añadió un fixture fijo con una firma de prueba pública, independiente del generador de solicitudes de la aplicación. Ese fixture fue rechazado antes de corregir el receptor.
 
 La entrega HTTP 200 registrada en el seguimiento anterior usaba la misma conversión incorrecta en emisor y receptor: acreditaba el circuito local/servidor y coincidencia de secreto, pero no interoperabilidad con el proveedor. Es necesario publicar la corrección y repetir el envío desde Mercado Pago. No se renovaron credenciales, consultó la API de pagos ni modificó la base comercial por esta corrección.
 
-Validación final: `npm test` **110 aprobadas, 0 fallos**, incluida la regresión con mayúsculas y las rutas de webhook en memoria; `npm run lint` aprobado; `npm run build` aprobado con TypeScript y standalone generado. La corrección sigue local, pendiente de publicación y de la confirmación del simulador del proveedor.
+Validación local: `npm test` **110 aprobadas, 0 fallos**, incluida la regresión con mayúsculas y las rutas de webhook en memoria; `npm run lint` aprobado; `npm run build` aprobado con TypeScript y standalone generado. En esa instancia la corrección estaba pendiente de publicación; la comprobación posterior del apartado anterior confirma que ya está activa en el receptor publicado.
 
 ## Verificación SSL explícita de PostgreSQL
 
