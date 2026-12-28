@@ -1,13 +1,17 @@
-import Link from "next/link";
-import { ClerkProvider } from "@clerk/nextjs";
+import { ClerkProvider, UserButton } from "@clerk/nextjs";
 import { authConfigured } from "@/lib/admin-policy";
-import { AdminNav } from "@/components/admin-nav";
-export default function AdminLayout({
+import { adminAccess } from "@/lib/admin-access";
+import { AdminShell } from "@/components/admin/admin-shell";
+import "./admin.css";
+
+export default async function AdminLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const panel = <><header className="admin-shell-header container"><Link href="/admin" className="admin-shell-brand">órbita <span>Administración</span></Link><Link href="/">Ver tienda ↗</Link></header><AdminNav />{children}</>;
+  const access = await adminAccess();
+  const allowed = access.status === "allowed";
+  const panel = <AdminShell canSearch={allowed && process.env.CATALOG_SOURCE === "database"} account={allowed ? <UserButton /> : undefined}>{children}</AdminShell>;
   return authConfigured() ? (
     <ClerkProvider>{panel}</ClerkProvider>
   ) : (

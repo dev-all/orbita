@@ -56,7 +56,7 @@ export async function createProduct(input: unknown): Promise<{ ok: boolean; mess
   if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Revisá los datos." };
   try {
     const product = await persistNewProduct(getDb(), parsed.data, access.userId);
-    revalidatePath("/admin");
+    revalidatePath("/admin", "layout");
     return { ok: true, message: "Producto creado como borrador oculto.", product };
   } catch (error) {
     if (error && typeof error === "object" && "code" in error && error.code === "P2002")

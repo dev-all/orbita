@@ -1,5 +1,7 @@
 # Órbita Tienda Versión Publicada en Vercel
 
+Administración renovada: [uso y verificación](docs/ADMINISTRACION.md). El panel está en `/admin`, el catálogo en `/admin/catalogo`, con Pedidos, Ventas y Configuración en el sidebar.
+
 E-commerce propio para Argentina, con catálogo conectado, administración autenticada, fotos, variantes, carrito y pedidos con reserva de stock. El titular confirmó que los productos son reales. Las fichas incompletas permanecen ocultas hasta completar sus datos; consultar cantidades y disponibilidad actuales en el panel.
 
 Estado de cierre del 2 de diciembre de 2026 y próximo módulo: [Estado actual y continuidad](docs/ESTADO_ACTUAL.md). Para retomar en otra PC, usar ese resumen y los instructivos actualizados que enlaza.

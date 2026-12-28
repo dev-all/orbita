@@ -1,157 +1,92 @@
 "use client";
+import Image from "next/image";
+import { useRouter } from "next/navigation";
 import { AdminPackageFields } from "./admin-package-fields";
 import { useCallback, useState, useSyncExternalStore, type FormEvent } from "react";
-import { LoaderCircle, Plus, PackagePlus } from "lucide-react";
+import { LoaderCircle, Plus, PackagePlus, Search, LayoutGrid, List, Package, Pencil } from "lucide-react";
 import { useUnsavedForm } from "./unsaved-changes";
 import { useFormFeedback } from "./form-feedback";
 import { AdminNewProduct } from "./admin-new-product";
 import { AdminComplements } from "./admin-complements";
 import { AdminMediaFields, InstagramField } from "./admin-media-fields";
+import { AdminDrawer } from "./admin/admin-drawer";
 import { Notification, type Notice } from "./notification";
 import { saveProduct } from "@/app/admin/actions";
 import { categories } from "@/lib/types";
-import {
-  priceToCents,
-  productEditSchema,
-  type EditableProduct,
-  type ProductEdit,
-} from "@/lib/admin-schema";
+import { orderMoney } from "@/lib/order-view";
+import { priceToCents, productEditSchema, type EditableProduct, type ProductEdit } from "@/lib/admin-schema";
 
 const subscribe = () => () => {};
-export function AdminEditor({
-  products,
-  demo,
-  uploadsEnabled = false,
-}: {
-  uploadsEnabled?: boolean;
-  products: EditableProduct[];
-  demo: boolean;
+function productAvailable(product: EditableProduct) {
+  return product.variants.filter((v) => v.active).reduce((sum, v) => sum + (v.sourcing === "STOCK" ? Math.max(0,v.stock-(product.reserved[v.id] ?? 0)) : v.supplierConfirmed ? v.supplierAvailable : 0),0);
+}
+function productPrice(product: EditableProduct) {
+  const prices = product.variants.filter((v) => v.active && v.priceCents > 0).map((v) => v.priceCents);
+  return prices.length ? orderMoney(Math.min(...prices)) : "A completar";
+}
+function ProductThumbnail({ product }: { product: EditableProduct }) {
+  const image = product.imageLibrary.find((asset) => asset.id === product.images[0]?.id);
+  return <span className="adm-product-thumb">{image ? <Image src={image.url} alt="" width={64} height={64} sizes="64px" /> : <Package size={24} aria-hidden="true" />}</span>;
+}
+export function AdminEditor({ products, demo, uploadsEnabled = false, initialQuery = "", initialProduct = "", initialLowStock = false, initialCreating = false }: {
+  uploadsEnabled?: boolean; products: EditableProduct[]; demo: boolean;
+  initialQuery?: string; initialProduct?: string; initialLowStock?: boolean; initialCreating?: boolean;
 }) {
   const navigation = useUnsavedForm();
+  const router = useRouter();
   const [items, setItems] = useState(products);
-  const [selected, setSelected] = useState(products[0]?.id ?? "");
-  const [query, setQuery] = useState("");
-  const [creating, setCreating] = useState(false);
-  const [filter, setFilter] = useState("all");
+  const [selected, setSelected] = useState(initialProduct);
+  const [query, setQuery] = useState(initialQuery);
+  const [creating, setCreating] = useState(initialCreating && !demo);
+  const [filter, setFilter] = useState(initialLowStock ? "low" : "all");
+  const [category, setCategory] = useState("");
+  const [view, setView] = useState<"list" | "grid">("list");
   const [notice, setNotice] = useState<Notice | null>(null);
   const dismissNotice = useCallback(() => setNotice(null), []);
   const [revision, setRevision] = useState(0);
   const product = items.find((p) => p.id === selected);
+  const matches = items.filter((p) => (filter === "all" || filter === "published" && p.active || filter === "hidden" && !p.active || filter === "pending" && p.variants.some((v) => !v.priceCents) || filter === "low" && p.variants.some((v) => v.active && v.sourcing === "STOCK" && Math.max(0,v.stock-(p.reserved[v.id] ?? 0)) <= 5)) && (!category || p.category === category))
+    .filter((p) => (p.name + " " + p.id + " " + p.variants.map((v) => v.sku).join(" ")).toLocaleLowerCase("es").includes(query.toLocaleLowerCase("es")));
+  const choose = (id: string) => navigation.navigate(() => { setSelected(id); setCreating(false); });
+  const closeEditor = () => {
+    setCreating(false); setSelected("");
+    if (initialProduct || initialCreating) {
+      const params = new URLSearchParams(window.location.search); params.delete("producto"); params.delete("nuevo");
+      router.replace("/admin/catalogo" + (params.size ? "?" + params.toString() : ""), { scroll: false });
+    }
+  };
   function update(value: EditableProduct) {
-    setItems((all) => all.map((p) => (p.id === value.id ? value : p)));
-    setNotice({
-      tone: "success",
-      title: demo ? "Borrador guardado" : "Cambios guardados",
-      description: demo
-        ? "Disponible en este navegador. La tienda pública sigue igual."
-        : `Se actualizó «${value.name}» en el catálogo.`,
-    });
+    setItems((all) => all.map((p) => p.id === value.id ? value : p));
+    setNotice({ tone: "success", title: demo ? "Borrador guardado" : "Cambios guardados", description: demo ? "Disponible en este navegador. La tienda pública sigue igual." : "Se actualizó «" + value.name + "» en el catálogo." });
   }
   function restore() {
     try {
-      const raw = JSON.parse(
-        localStorage.getItem("orbita-admin-demo-v1") ?? "null",
-      );
+      const raw = JSON.parse(localStorage.getItem("orbita-admin-demo-v1") ?? "null");
       if (!Array.isArray(raw)) throw new Error();
-      const values: EditableProduct[] = products.map((original) => {
-        const candidate = raw.find((p: ProductEdit) => p.id === original.id);
-        const checked = productEditSchema.safeParse(candidate);
+      setItems(products.map((original) => {
+        const checked = productEditSchema.safeParse(raw.find((p: ProductEdit) => p.id === original.id));
         return checked.success ? { ...original, ...checked.data } : original;
-      });
-      setItems(values);
-      setRevision((n) => n + 1);
+      }));
+      setRevision((n) => n+1);
       setNotice({ tone: "success", title: "Borrador restaurado", description: "Podés continuar editándolo. La tienda pública sigue igual." });
-    } catch {
-      setNotice({ tone: "info", title: "Sin borradores para restaurar", description: "Guardá un borrador en este navegador para recuperarlo después." });
-    }
+    } catch { setNotice({ tone: "info", title: "Sin borradores para restaurar", description: "Guardá un borrador en este navegador para recuperarlo después." }); }
   }
-  return (
-    <section className="admin-workspace">
-      {demo && (
-        <div className="admin-draft-tools">
-          <button className="text-button" onClick={restore}>
-            Restaurar borrador local
-          </button>
-          <button
-            className="text-button"
-            onClick={() => {
-              try {
-                localStorage.removeItem("orbita-admin-demo-v1");
-                setItems(products);
-                setRevision((n) => n + 1);
-                setNotice({ tone: "info", title: "Borrador descartado", description: "Se restauró el catálogo guardado." });
-              } catch {
-                setNotice({ tone: "error", title: "No se pudo descartar", description: "Revisá los permisos de almacenamiento del navegador e intentá nuevamente." });
-              }
-            }}
-          >
-            Descartar borrador
-          </button>
-        </div>
-      )}
+  return <section className="admin-workspace adm-catalog-workspace">
+    {demo && <div className="admin-draft-tools"><button type="button" className="text-button" onClick={restore}>Restaurar borrador local</button><button type="button" className="text-button" onClick={() => navigation.navigate(() => {
+      try { localStorage.removeItem("orbita-admin-demo-v1"); setItems(products); setRevision((n) => n+1); dismissNotice(); }
+      catch { setNotice({ tone: "error", title: "No se pudo descartar", description: "Revisá los permisos de almacenamiento del navegador." }); }
+    })}>Descartar borrador</button></div>}
+    {notice && <Notification notice={notice} onDismiss={dismissNotice} />}
+    <div className="adm-list-top"><div className="adm-tabs" aria-label="Estado de productos">{[["all","Todos los productos"],["published","Visibles"],["hidden","Ocultos"],["low","Stock bajo"],["pending","Precio pendiente"]].map(([value,label]) => <button key={value} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)}>{label}</button>)}</div>
+      <button type="button" className="button" disabled={demo} onClick={() => navigation.navigate(() => { setSelected(""); setCreating(true); dismissNotice(); })}><PackagePlus size={17}/> Nuevo producto</button></div>
+    <div className="adm-filter-bar"><label className="adm-search-field"><Search size={17} aria-hidden="true"/><input aria-label="Buscar producto o SKU" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Nombre o SKU" /></label><select aria-label="Categoría de productos" value={category} onChange={(event) => setCategory(event.target.value)}><option value="">Todas las categorías</option>{categories.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select><div className="adm-segment"><button type="button" aria-label="Vista de lista" aria-pressed={view === "list"} onClick={() => setView("list")}><List size={18}/></button><button type="button" aria-label="Vista de cuadrícula" aria-pressed={view === "grid"} onClick={() => setView("grid")}><LayoutGrid size={18}/></button></div></div>
+    {view === "list" ? <section className="adm-card adm-list-card"><div className="adm-table-scroll"><table className="adm-table adm-catalog-table"><caption className="sr-only">Productos del catálogo</caption><thead><tr><th>Producto</th><th className="adm-hide-mobile">Categoría</th><th>Estado</th><th>Desde</th><th className="adm-hide-mobile">Disponible</th><th><span className="sr-only">Acciones</span></th></tr></thead><tbody>{matches.map((p) => <tr key={p.id}><td><button type="button" className="adm-product-link" onClick={() => choose(p.id)}><ProductThumbnail product={p}/><span><strong>{p.name}</strong><small>{p.variants[0]?.sku} · {p.variants.length} {p.variants.length === 1 ? "variante" : "variantes"}</small></span></button></td><td className="adm-hide-mobile">{categories.find((item) => item.id === p.category)?.label ?? p.category}</td><td><span className={p.active ? "adm-soft-badge" : "adm-soft-badge adm-badge-muted"}>{p.active ? "Visible" : "Oculto"}</span></td><td className="adm-money">{productPrice(p)}</td><td className="adm-hide-mobile">{productAvailable(p)} u.</td><td><button type="button" className="adm-icon-button" aria-label={"Editar " + p.name} onClick={() => choose(p.id)}><Pencil size={16}/></button></td></tr>)}</tbody></table></div><footer className="adm-list-footer">{matches.length} de {items.length} productos · Precios en ARS</footer></section> : <div className="adm-product-grid">{matches.map((p) => <article className="adm-card adm-product-card" key={p.id}><button type="button" className="adm-product-visual" aria-label={"Editar " + p.name} onClick={() => choose(p.id)}><ProductThumbnail product={p}/><span className={p.active ? "adm-soft-badge" : "adm-soft-badge adm-badge-muted"}>{p.active ? "Visible" : "Oculto"}</span><Pencil size={17}/></button><div><small>{categories.find((item) => item.id === p.category)?.label}</small><button type="button" onClick={() => choose(p.id)}><h2>{p.name}</h2></button><p>{p.variants.length} variantes</p><footer><strong>{productPrice(p)}</strong><span>{productAvailable(p)} disponibles</span></footer></div></article>)}</div>}
+    {!matches.length && <div className="adm-empty"><Package size={32}/><h2>No encontramos productos.</h2><p>Probá otra búsqueda o cambiá los filtros.</p><button type="button" className="text-button" onClick={() => { setQuery(""); setCategory(""); setFilter("all"); }}>Limpiar filtros</button></div>}
+    {(creating || product) && <AdminDrawer title={creating ? "Nuevo producto" : product!.name} eyebrow="CATÁLOGO" onClose={closeEditor}>
+      {creating ? <AdminNewProduct notify={setNotice} onCancel={closeEditor} onCreated={(created) => { setItems((all) => [created,...all]); setSelected(created.id); setCreating(false); setQuery(""); setFilter("all"); setNotice({ tone: "success", title: "Producto creado", description: "Quedó oculto. Completá fotos, variantes y envío antes de publicarlo." }); }} /> : product && <EditorForm key={product.id + "-" + product.version + "-" + revision} product={product} demo={demo} update={update} uploadsEnabled={uploadsEnabled} notify={setNotice} all={items}/>}
       {notice && <Notification notice={notice} onDismiss={dismissNotice} />}
-      <div className="admin-editor-grid">
-        <aside className="admin-product-sidebar">
-          <div className="admin-product-controls">
-          <button type="button" className="button admin-create-button" disabled={demo || creating}
-            onClick={() => navigation.navigate(() => { setCreating(true); dismissNotice(); })}><PackagePlus size={18} aria-hidden="true" /> Nuevo producto</button>
-          {demo && <p className="admin-form-hint">La creación de productos no está disponible en la vista de prueba.</p>}
-          <label>Estado<select value={filter} onChange={(event) => setFilter(event.target.value)}>
-            <option value="all">Todos ({items.length})</option>
-            <option value="published">Publicados</option><option value="hidden">Ocultos</option>
-            <option value="pending">Con precio pendiente</option>
-          </select></label>
-          <label>
-            Buscar producto o SKU
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Nombre o BAZ-001"
-            />
-          </label>
-          </div>
-          <div className="admin-product-list" role="region" aria-label="Lista de productos" tabIndex={0}>
-          {items
-            .filter((p) => filter === "all" || (filter === "published" && p.active) || (filter === "hidden" && !p.active) || (filter === "demo" && p.isDemo) || (filter === "pending" && p.variants.some((variant) => !variant.priceCents)))
-            .filter((p) =>
-              `${p.name} ${p.id} ${p.variants.map((v) => v.sku).join(" ")}`
-                .toLowerCase()
-                .includes(query.toLowerCase()),
-            )
-            .map((p) => (
-              <button
-                className={p.id === selected ? "selected" : ""}
-                key={p.id}
-                onClick={() => { if (p.id !== selected || creating) navigation.navigate(() => { setSelected(p.id); setCreating(false); }); }}
-              >
-                <strong>{p.name}</strong>
-                <small>
-                  {p.active ? "Publicado" : "Oculto"} · {p.variants.filter((variant) => variant.active).length} variantes visibles
-                </small>
-              </button>
-            ))}
-          </div>
-        </aside>
-        {creating ? <AdminNewProduct notify={setNotice} onCancel={() => setCreating(false)}
-          onCreated={(created) => {
-            setItems((all) => [created, ...all]); setSelected(created.id); setCreating(false); setQuery(""); setFilter("all");
-            setNotice({ tone: "success", title: "Producto creado", description: "Quedó oculto. Completá fotos, variantes y envío antes de publicarlo." });
-          }} /> : product ? (
-          <EditorForm
-            key={`${product.id}-${product.version}-${revision}`}
-            product={product}
-            demo={demo}
-            update={update}
-            uploadsEnabled={uploadsEnabled}
-            notify={setNotice}
-            all={items}
-          />
-        ) : (
-          <p>No hay productos para editar.</p>
-        )}
-      </div>
-    </section>
-  );
+    </AdminDrawer>}
+  </section>;
 }
 
 function EditorForm({

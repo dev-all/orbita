@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { UserButton } from "@clerk/nextjs";
+import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import type { Prisma } from "@/generated/prisma/client";
 import { adminAccess } from "@/lib/admin-access";
 import { getDb } from "@/lib/db";
@@ -21,6 +21,8 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
   const query = await searchParams;
   const text = (key: string, max = 100) => typeof query[key] === "string" ? query[key].slice(0, max) : "";
   const state = orderStatuses.find((status) => status === text("estado"));
+  const group = text("grupo");
+  const groupedWhere: Prisma.OrderWhereInput = state ? {} : group === "confirmar" ? { status: { in: ["AWAITING_SHIPPING", "PENDING"] } } : group === "preparar" ? { status: { in: ["PAID", "PREPARING"] } } : group === "revision" ? { OR: [{ status: "REVIEW" }, { refundPending: true }] } : {};
   const search = text("q", 80).trim();
   const demo = text("demo") === "1";
   const cursor = text("cursor");
@@ -30,7 +32,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
   const dateFilter = orderDateRange(from, until, state);
   const now = new Date(); const soon = new Date(now.getTime() + 120 * 60000);
   const db = getDb();
-  const where: Prisma.OrderWhereInput = { isDemo: demo,
+  const where: Prisma.OrderWhereInput = { isDemo: demo, AND: [groupedWhere],
     ...(paymentReview ? { deliveryAddress: { path: ["mercadoPagoAttention", "active"], equals: true } } : {}),
     ...(dateFilter.error ? { id: { in: [] } } : from || until ? { [dateFilter.field]: dateFilter.range } : {}),
     ...(urgent ? { reservationStatus: "ACTIVE", reservationExpiresAt: { lte: soon } } : {}), ...(state ? { status: state } : {}), ...(search ? { OR: [
@@ -56,7 +58,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
     version: order.version, managed: !!order.createdBy,
     shippingQuoted: order.shippingQuoted, channel: order.channel,
   }));
-  const selectedId = text("pedido") || orders[0]?.id;
+  const selectedId = text("pedido");
   const selected = selectedId ? await db.order.findFirst({ where: { id: selectedId, isDemo: demo },
     include: { customer: true, items: { orderBy: { sku: "asc" }, include: { variant: { select: { product: { select: packageProductSelect } } } } }, payments: true, events: { orderBy: { createdAt: "desc" }, take: 100 } } }) : null;
   const detail: OrderDetail | null = selected ? {
@@ -77,11 +79,11 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
     events: selected.events.map((event) => ({ id: event.id, action: event.action, toStatus: event.toStatus, note: event.note, createdAt: event.createdAt.toISOString(), system: event.actorId.startsWith("SYSTEM:") })),
   } : null;
   const stats = Object.fromEntries(grouped.map((group) => [group.status, group._count]));
-  return <main id="contenido" className="container admin-page orders-page">
+  return <main id="contenido" className="adm-page orders-page">
     {paymentTestOrdersEnabled() && <p><Link className="button" href="/admin/compra-de-prueba">Probar una compra completa</Link></p>}
-    <div className="section-title"><div><span className="eyebrow">VENTAS Y OPERACIÓN</span><h1>Cada pedido, bajo control.</h1>
-      <p>Tienda online y WhatsApp · Stock propio · Pagos registrados por el equipo</p></div><UserButton /></div>
-    <OrdersWorkspace orders={orders} detail={detail} stats={stats} refunds={refunds} urgent={urgent}
+    <AdminPageHeader title="Pedidos" section="Tu operación" description="Cada pedido, bajo control. Del primer contacto a la entrega." />
+    {!state && ["confirmar", "preparar", "revision"].includes(group) && <p className="adm-inline-note">Vista: {group === "confirmar" ? "pedidos por confirmar" : group === "preparar" ? "pedidos para preparar" : "pedidos y devoluciones para revisar"}. <Link href="/admin/pedidos">Ver todos los pedidos</Link></p>}
+    <OrdersWorkspace currentCursor={cursor} group={group} initialCreating={text("nuevo") === "1"} orders={orders} detail={detail} stats={stats} refunds={refunds} urgent={urgent}
       paymentReview={paymentReview} paymentReviewCount={paymentReviewCount}
       from={from} until={until} filterError={dateFilter.error || null}
       deliveredReport={delivered ? { count: delivered._count, totalCents: delivered._sum.totalCents ?? 0, subtotalCents: delivered._sum.subtotalCents ?? 0, shippingCents: delivered._sum.shippingCents ?? 0 } : null}

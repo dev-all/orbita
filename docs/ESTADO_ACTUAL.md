@@ -1,5 +1,9 @@
 # Órbita — estado y continuidad
 
+## Administración renovada
+
+Diseño aprobado e integrado: sidebar sin navbar, panel de control, Pedidos, Catálogo, Ventas y Configuración. El catálogo pasa a `/admin/catalogo`; `/admin` es la vista general. Se conservan autenticación, formularios y operaciones existentes. No requiere migraciones ni seeds. Consultar [Funcionamiento y verificación manual](ADMINISTRACION.md) para los criterios del informe y la revisión antes de publicar. El trabajo local no implica publicación automática en GitHub/Vercel.
+
 Fecha de corte: **15 de diciembre de 2026**, Argentina. Incluye la integración local de pagos; consultar Git y Vercel para conocer su publicación efectiva.
 
 ## Decisión y cambios vigentes de esta etapa

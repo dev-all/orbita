@@ -1,5 +1,7 @@
 # Guía central de la tienda y plan de lanzamiento
 
+Administración renovada: [Secciones, criterios de informes y verificación manual](docs/ADMINISTRACION.md). `/admin` abre el panel; el catálogo pasa a `/admin/catalogo`. El sidebar, los detalles laterales y las preferencias visuales utilizan la misma aplicación y la base actual.
+
 Actualización de continuidad: **7 de diciembre de 2026**. Consultar primero [Estado actual y próximos pasos](docs/ESTADO_ACTUAL.md) y [Preparación e integración con Correo](docs/INTEGRACION_CORREO.md). Los pedidos de una unidad reutilizan automáticamente el paquete del producto; varios conservan el armado según su embalaje final. El titular solicitó los accesos; la conexión real de Correo sigue pendiente de homologación. Las secciones de planificación inicial y las actualizaciones siguientes conservan el historial; las decisiones posteriores reemplazan a las anteriores.
 
 Para validar esta entrega, seguir [Cómo probar envíos y acceso administrativo](docs/PRUEBAS_ENVIOS_Y_ACCESO.md): pruebas en memoria, consultas y operaciones comerciales reales sobre la base actual. No crear una base paralela ni ejecutar fixtures contra producción. La gestión incorpora entregados y cierre; [Activar reservas automáticas](docs/RESERVAS_AUTOMATICAS.md) explica el paso pendiente de configuración en GitHub/Vercel.

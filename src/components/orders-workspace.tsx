@@ -1,4 +1,7 @@
 "use client";
+import { downloadAdminCsv } from "@/lib/admin-csv";
+import { AdminDrawer } from "./admin/admin-drawer";
+import { Download, Search, ChevronRight } from "lucide-react";
 import { shippingOrigins, shippingOriginName } from "@/lib/shipping";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -24,17 +27,17 @@ function Status({ state }: { state: OrderSummary["status"] }) {
   return <span className={`order-status order-status--${state.toLowerCase()}`}>{orderLabels[state]}</span>;
 }
 
-export function OrdersWorkspace({ orders, detail, stats, refunds, options, allowDemo, showDemo, state, search, nextCursor, automation, urgent, from, until, filterError, deliveredReport, paymentReview, paymentReviewCount }: {
+export function OrdersWorkspace({ orders, detail, stats, refunds, options, allowDemo, showDemo, state, search, nextCursor, automation, urgent, from, until, filterError, deliveredReport, paymentReview, paymentReviewCount, initialCreating = false, group = "", currentCursor = "" }: {
   orders: OrderSummary[]; detail: OrderDetail | null; stats: Record<string, number>; refunds: number;
   options: OrderVariantOption[]; allowDemo: boolean; showDemo: boolean; state: string; search: string; nextCursor: string | null;
   urgent: boolean; automation: { healthy: boolean; lastSuccessAt: string | null; panelLastSuccessAt: string | null; due: number; near: number };
   from: string; until: string; filterError: string | null;
   deliveredReport: { count: number; totalCents: number; subtotalCents: number; shippingCents: number } | null;
-  paymentReview: boolean; paymentReviewCount: number;
+  paymentReview: boolean; paymentReviewCount: number; initialCreating?: boolean; group?: string; currentCursor?: string;
 }) {
   const router = useRouter();
   const protection = useUnsavedNavigation();
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState(initialCreating);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [syncError, setSyncError] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -51,7 +54,7 @@ export function OrdersWorkspace({ orders, detail, stats, refunds, options, allow
     return () => { window.clearTimeout(initial); window.clearInterval(interval); document.removeEventListener("visibilitychange", visible); };
   }, [poll]);
   const href = (changes: Record<string, string>) => {
-    const params = new URLSearchParams({ ...(paymentReview ? { pagos: "revision" } : {}), ...(urgent ? { urgente: "1" } : {}), ...(showDemo ? { demo: "1" } : {}), ...(state ? { estado: state } : {}), ...(search ? { q: search } : {}), ...(from ? { desde: from } : {}), ...(until ? { hasta: until } : {}), ...changes });
+    const params = new URLSearchParams({ ...(currentCursor ? { cursor: currentCursor } : {}), ...(group ? { grupo: group } : {}), ...(paymentReview ? { pagos: "revision" } : {}), ...(urgent ? { urgente: "1" } : {}), ...(showDemo ? { demo: "1" } : {}), ...(state ? { estado: state } : {}), ...(search ? { q: search } : {}), ...(from ? { desde: from } : {}), ...(until ? { hasta: until } : {}), ...changes });
     return `/admin/pedidos?${params}`;
   };
   return <section>
@@ -66,7 +69,7 @@ export function OrdersWorkspace({ orders, detail, stats, refunds, options, allow
         { label: "Requieren revisión", value: stats.REVIEW ?? 0, Icon: TriangleAlert }, { label: "Devoluciones pendientes", value: refunds, Icon: Receipt }].map(({ label, value, Icon }) =>
         <div key={label}><Icon size={20} aria-hidden="true" /><strong>{value}</strong><span>{label}</span></div>)}
     </div>
-    <nav className="order-view-tabs" aria-label="Vistas de pedidos">{[{ label: "Todos", value: "" }, { label: "En camino", value: "SHIPPED" }, { label: "Entregados", value: "DELIVERED" }].map((tab) => <Link key={tab.value} href={href({ estado: tab.value, urgente: "" })} aria-current={state === tab.value ? "page" : undefined}>{tab.label}</Link>)}</nav>
+    <nav className="order-view-tabs" aria-label="Vistas de pedidos">{[{ label: "Todos", value: "" }, { label: "En camino", value: "SHIPPED" }, { label: "Entregados", value: "DELIVERED" }].map((tab) => <Link key={tab.value} href={href({ estado: tab.value, urgente: "", grupo: "", cursor: "" })} aria-current={state === tab.value ? "page" : undefined}>{tab.label}</Link>)}</nav>
     {filterError && <p className="order-warning" role="alert">{filterError}</p>}
     {deliveredReport && !filterError && <section className="delivered-report" aria-label="Resultados de entregados"><strong>{deliveredReport.count} pedidos entregados · {orderMoney(deliveredReport.totalCents)}</strong>
       <p>Productos: {orderMoney(deliveredReport.subtotalCents)} · Envíos: {orderMoney(deliveredReport.shippingCents)}. Importes de todos los pedidos que coinciden con los filtros.</p><small>Las fechas filtran el día de entrega. Los contadores superiores muestran todos los pedidos.</small></section>}
@@ -76,41 +79,24 @@ export function OrdersWorkspace({ orders, detail, stats, refunds, options, allow
       }}><RefreshCw size={16} aria-hidden="true" className={refreshing ? "admin-save-spinner" : ""} /> Actualizar reservas</button></div>
     {syncError && <p role="alert" className="order-warning">No se pudo actualizar la liberación de reservas. Revisá la conexión y volvé a actualizar antes de continuar.</p>}
     {showDemo && <p className="order-warning">Vista de pedidos de prueba. Las tres muestras originales no tienen reservas gestionadas y se conservan solo para consulta.</p>}
-    <div className="admin-editor-grid orders-grid">
-      <aside className="admin-product-sidebar">
-        <div className="admin-product-controls orders-controls">
-          <button type="button" className="button admin-create-button" disabled={creating} onClick={() => protection.navigate(() => { setCreating(true); dismiss(); })}><Plus size={18} aria-hidden="true" /> Nuevo pedido</button>
-          <form action="/admin/pedidos" method="get">{urgent && <input type="hidden" name="urgente" value="1" />}
-            {paymentReview && <input type="hidden" name="pagos" value="revision" />}
-            <label>Buscar número, cliente o teléfono<input name="q" defaultValue={search} maxLength={80} placeholder="Número o cliente" /></label>
-            <label>Estado<select name="estado" defaultValue={state}><option value="">Todos los estados</option>{orderStatuses.map((status) => <option key={status} value={status}>{orderLabels[status]}</option>)}</select></label>
-            <div className="order-date-filters"><label>Desde<input type="date" name="desde" defaultValue={from} /></label><label>Hasta<input type="date" name="hasta" defaultValue={until} /></label></div>
-            <small>{state === "DELIVERED" ? "Por fecha de entrega" : "Por fecha de creación"} · Hora de Argentina</small>
-            <label className="order-demo-toggle"><input type="checkbox" name="demo" value="1" defaultChecked={showDemo} /> Ver pedidos de prueba</label>
-            <button type="submit" className="button">Aplicar filtros</button><Link className="text-button" href="/admin/pedidos">Limpiar</Link>
-          </form>
-        </div>
-        <div className="admin-product-list order-list" role="region" aria-label="Lista de pedidos" tabIndex={0}>
-          {!orders.length && <p className="order-empty-list">No hay pedidos con estos filtros.</p>}
-          {orders.map((order) => <Link key={order.id} className={detail?.id === order.id ? "selected" : ""} href={href({ pedido: order.id })} onClick={(event) => {
-            if (creating) { event.preventDefault(); protection.navigate(() => { setCreating(false); router.push(href({ pedido: order.id })); }); }
-            else if (detail?.id === order.id) event.preventDefault();
-          }}>
-            <div><strong>{order.customerName}</strong><b>{orderMoney(order.totalCents)}</b></div>
-            <small>{order.number}</small>{!order.shippingQuoted && <small>Envío a cotizar · importe de productos</small>}<Status state={order.status} />
-            {order.status === "DELIVERED" && <small>{order.deliveredAt ? `Entregado ${orderDate(order.deliveredAt)}` : "Fecha de entrega sin registrar"}</small>}
-            {order.refundPending && <small className="order-refund-label">Devolución pendiente</small>}
-          </Link>)}
-          {nextCursor && <Link className="order-next" href={href({ cursor: nextCursor })}>Ver siguientes 50 pedidos →</Link>}
-        </div>
-      </aside>
+    <div className="adm-list-top"><span className="adm-result-count">{orders.length} pedidos en esta página</span><div className="adm-inline-actions"><button type="button" className="adm-secondary-button" disabled={!orders.length} onClick={() => {
+      downloadAdminCsv([["Pedido","Cliente","Estado","Total ARS","Fecha"],...orders.map((order) => [order.number,order.customerName,orderLabels[order.status],(order.totalCents/100).toFixed(2),orderDate(order.createdAt)])], "orbita-pedidos-pagina.csv");
+    }}><Download size={16}/> Exportar esta página</button><button type="button" className="button" onClick={() => protection.navigate(() => { setCreating(true); dismiss(); })}><Plus size={17}/> Nuevo pedido</button></div></div>
+    <form key={[state,search,from,until,String(showDemo),group].join("|")} action="/admin/pedidos" method="get" className="adm-order-filters">{group && <input type="hidden" name="grupo" value={group}/>}{urgent && <input type="hidden" name="urgente" value="1"/>}{paymentReview && <input type="hidden" name="pagos" value="revision"/>}
+      <div className="adm-filter-bar"><label className="adm-search-field"><Search size={17}/><input name="q" aria-label="Buscar número, cliente o teléfono" defaultValue={search} maxLength={80} placeholder="Pedido, cliente o teléfono"/></label><select name="estado" aria-label="Estado de pedidos" defaultValue={state}><option value="">Todos los estados</option>{orderStatuses.map((status) => <option key={status} value={status}>{orderLabels[status]}</option>)}</select><button type="submit" className="button">Aplicar filtros</button><Link className="text-button" href="/admin/pedidos">Limpiar</Link></div>
+      <details className="adm-more-filters" open={!!from || !!until || showDemo}><summary>Fechas y pedidos de prueba</summary><div><label>Desde<input type="date" name="desde" defaultValue={from}/></label><label>Hasta<input type="date" name="hasta" defaultValue={until}/></label><label className="order-demo-toggle"><input type="checkbox" name="demo" value="1" defaultChecked={showDemo}/> Ver pedidos de prueba</label><small>{state === "DELIVERED" ? "Por fecha de entrega" : "Por fecha de creación"} · Hora de Argentina</small></div></details>
+    </form>
+    <section className="adm-card adm-list-card"><div className="adm-table-scroll"><table className="adm-table adm-orders-table"><caption className="sr-only">Lista de pedidos</caption><thead><tr><th>Pedido / Cliente</th><th>Estado</th><th className="adm-hide-mobile">Canal</th><th className="adm-hide-mobile">Fecha</th><th className="adm-align-right">Importe</th><th><span className="sr-only">Detalle</span></th></tr></thead><tbody>{orders.map((order) => <tr key={order.id}><td><Link className="adm-order-link" href={href({ pedido: order.id })}>{order.number}</Link><small>{order.customerName}</small>{!order.shippingQuoted && <small>Envío a cotizar</small>}</td><td><Status state={order.status}/>{order.refundPending && <small className="order-refund-badge">Devolución pendiente</small>}{order.deliveredAt && <small>Entregado {orderDate(order.deliveredAt)}</small>}</td><td className="adm-hide-mobile">{order.channel === "WEB" ? "Tienda online" : order.channel === "WHATSAPP" ? "WhatsApp" : order.channel}</td><td className="adm-hide-mobile">{orderDate(order.createdAt)}</td><td className="adm-align-right adm-money">{orderMoney(order.totalCents)}</td><td><Link href={href({ pedido: order.id })} className="adm-icon-button" aria-label={"Ver pedido " + order.number}><ChevronRight size={18}/></Link></td></tr>)}</tbody></table></div>
+      {!orders.length && <div className="adm-empty"><Package size={32}/><h2>No hay pedidos con estos filtros.</h2><p>Probá otra búsqueda o creá una nueva venta.</p></div>}
+      <footer className="adm-list-footer"><span>{orders.length} pedidos · Importes en ARS</span><div><Link href={href({ cursor: "", pedido: "" })}>Primera página</Link>{nextCursor && <Link href={href({ cursor: nextCursor, pedido: "" })}>Siguientes 50 →</Link>}</div></footer>
+    </section>
+    {(creating || detail) && <AdminDrawer title={creating ? "Nuevo pedido" : detail!.number} eyebrow={creating ? "VENTA POR WHATSAPP" : "DETALLE DEL PEDIDO"} onClose={() => { setCreating(false); router.push(href({ pedido: "", nuevo: "" }), { scroll: false }); }}>
       {creating ? <NewOrder options={options} allowDemo={allowDemo} notify={setNotice} onCancel={() => setCreating(false)} onCreated={(id, demo) => {
         setCreating(false); setNotice({ tone: "success", title: "Pedido creado", description: "Stock reservado. Revisá el vencimiento antes de solicitar el pago." });
-        router.push(`/admin/pedidos?pedido=${encodeURIComponent(id)}${demo ? "&demo=1" : ""}`); router.refresh();
-      }} /> : detail ? <OrderInformation key={`${detail.id}-${detail.version}`} order={detail} notify={setNotice} /> :
-        <div className="order-empty"><Package size={40} aria-hidden="true" /><h2>Tu próxima venta empieza acá.</h2><p>Creá un pedido de WhatsApp y reservá las unidades disponibles.</p>
-          <button className="button" type="button" onClick={() => protection.navigate(() => setCreating(true))}>Crear primer pedido</button></div>}
-    </div>
+        router.push('/admin/pedidos?pedido=' + encodeURIComponent(id) + (demo ? '&demo=1' : '')); router.refresh();
+      }}/> : detail && <OrderInformation key={detail.id + '-' + detail.version} order={detail} notify={setNotice}/>}
+      {notice && <Notification notice={notice} onDismiss={dismiss}/>}
+    </AdminDrawer>}
   </section>;
 }
 
