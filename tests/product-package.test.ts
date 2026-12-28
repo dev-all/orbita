@@ -43,10 +43,10 @@ test("el ejemplo de 140 por 200 se conserva pero advierte su límite para MiCorr
   const example = { ...item, variant: { product: { ...product, widthCm: 140, depthCm: 200 } } };
   const proposal = currentProductPackage([example]); assert.ok(proposal);
   assert.equal(proposal.parcel.lengthCm, 200);
-  assert.match(miCorreoPackageNotice([proposal.parcel])!, /150 cm/);
+  assert.match(miCorreoPackageNotice([proposal.parcel])!, /300 cm/);
   assert.equal(miCorreoPackageNotice([parcel]), null);
   assert.match(miCorreoPackageNotice([parcel, parcel])!, /varios bultos/);
-  assert.match(miCorreoPackageNotice([{ ...parcel, weightGrams: 25001 }])!, /25 kg/);
+  assert.match(miCorreoPackageNotice([{ ...parcel, weightGrams: 50001 }])!, /50 kg/);
 });
 test("comparación del paquete detecta alteraciones en cualquier peso o lado", () => {
   assert.equal(sameParcel(parcel, { ...parcel }), true);

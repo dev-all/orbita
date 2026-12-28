@@ -12,7 +12,7 @@ export default async function Settings() {
   try { shipping = resolveMiCorreoConfig(process.env, isDemo()).environment === "qa" ? "Modo prueba" : "Producción configurada"; } catch { /* Manual coordination stays available. */ }
   return <AdminSettings services={[
     { name: "Mercado Pago", description: "Cobros de la tienda", status: onlinePaymentsEnabled("production") ? "Producción configurada" : onlinePaymentsEnabled("test") ? "Modo prueba" : "Pendiente" },
-    { name: "Correo Argentino", description: "Cotización de envíos", status: shipping },
+    { name: "Correo Argentino", description: "Cotización de envíos", status: shipping, href: "/admin/configuracion/correo" },
     { name: "Imágenes", description: "Fotos de productos", status: imageStorageConfigured() ? "Configurado" : "Pendiente" },
   ]} />;
 }

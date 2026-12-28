@@ -37,8 +37,8 @@ test("cotiza el paquete embalado en gramos/cm y reduce CPA a CP conservando el o
 });
 test("rechaza multibulto y medidas no admitidas antes de contactar al proveedor", async () => {
   let calls = 0; const transport: QuoteTransport = async () => { calls++; return json({}); };
-  for (const parcels of [[...preparation.parcels, ...preparation.parcels], [{ ...preparation.parcels[0], weightGrams: 25001 }],
-    [{ ...preparation.parcels[0], lengthCm: 151 }]])
+  for (const parcels of [[...preparation.parcels, ...preparation.parcels], [{ ...preparation.parcels[0], weightGrams: 50001 }],
+    [{ ...preparation.parcels[0], lengthCm: 201 }]])
     await assert.rejects(quoteMiCorreo(config, { ...preparation, parcels }, transport, now), code("INPUT"));
   assert.equal(calls, 0);
 });

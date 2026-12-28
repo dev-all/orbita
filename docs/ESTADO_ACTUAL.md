@@ -1,5 +1,9 @@
 # Órbita — estado y continuidad
 
+## Módulo de integración MiCorreo
+
+Implementado el cliente reutilizable y el panel `/admin/configuracion/correo`, accesible desde Configuración. Cotización simple/agrupada, apilamiento lógico, sucursales y seguimiento con transporte aislado para ejemplos. Los pedidos reutilizan el cotizador y pueden consultar movimientos de Correo sin cambiar estado. Fuente: PDF aportado, encabezado `2026-05-18`; límites actualizados a 50 kg, 200 cm por lado y 300 cm sumando lados. [Uso, comandos y homologación pendiente](MODULO_CORREO.md). Sin nuevas dependencias de la aplicación, migraciones, seeds ni cambios de credenciales o registros comerciales. No implica publicación ni conexión real validada con Correo.
+
 ## Administración renovada
 
 Diseño aprobado e integrado: sidebar sin navbar, panel de control, Pedidos, Catálogo, Ventas y Configuración. El catálogo pasa a `/admin/catalogo`; `/admin` es la vista general. Se conservan autenticación, formularios y operaciones existentes. No requiere migraciones ni seeds. Consultar [Funcionamiento y verificación manual](ADMINISTRACION.md) para los criterios del informe y la revisión antes de publicar. El trabajo local no implica publicación automática en GitHub/Vercel.

@@ -1,0 +1,85 @@
+.correo-settings-link { display: inline-block; color: var(--adm-accent); font-size: 11px; margin-top: 10px; text-decoration: underline; text-underline-offset: 3px; }
+.correo-connection { padding: 22px; display: flex; justify-content: space-between; align-items: center; gap: 18px; flex-wrap: wrap; margin-bottom: 18px; }
+.correo-connection > div:first-child { display: flex; align-items: center; gap: 14px; }
+.correo-connection h2 { font-size: 16px; }
+.correo-connection p { font-size: 12px; color: var(--muted); line-height: 1.7; margin-top: 6px; max-width: 640px; }
+.correo-icon { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 12px; color: var(--adm-accent); background: var(--adm-soft); flex-shrink: 0; }
+.correo-connection details { flex-basis: 100%; border-top: 1px solid var(--line); padding-top: 14px; font-size: 11px; }
+.correo-connection summary { color: var(--adm-accent); cursor: pointer; }
+.correo-connection details ul { padding-left: 18px; margin: 12px 0; color: var(--muted); line-height: 1.9; }
+.correo-connection code { font-size: 11px; overflow-wrap: anywhere; }
+.correo-connection .correo-connection-result { width: 100%; max-width: none; padding: 12px 14px; background: var(--adm-soft); border-radius: 7px; color: var(--adm-accent); }
+.correo-source { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 18px 4px; }
+.correo-source > div { display: flex; align-items: center; gap: 12px; }
+.correo-source svg { color: var(--adm-accent); }
+.correo-source strong { font-size: 12px; font-weight: 600; }
+.correo-source p { font-size: 11px; color: var(--muted); margin-top: 4px; line-height: 1.6; }
+.correo-example-note { border: 1px solid #e9dbb7; background: #fcf8ec; color: #746037; padding: 12px 14px; border-radius: 7px; font-size: 11px; line-height: 1.7; margin: 8px 0 18px; }
+.correo-example-note strong { font-weight: 600; }
+.correo-tabs { margin: 12px 0 20px; }
+.correo-tabs button { display: flex; align-items: center; gap: 8px; min-height: 40px; }
+.correo-workbench { display: grid; grid-template-columns: minmax(0,1.1fr) minmax(300px,1fr); gap: 22px; align-items: start; }
+.correo-input-card > form { padding: 5px 22px 22px; }
+.correo-input-card label,.correo-agencies > label { display: block; font-size: 12px; margin-bottom: 18px; color: var(--ink); }
+.correo-integration :is(input,select),.correo-agencies > label > input { display: block; width: 100%; min-width: 0; font-size: 13px; padding: 10px 12px; min-height: 40px; margin-top: 7px; border: 1px solid var(--line); border-radius: 6px; background: white; }
+.correo-field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.correo-help { font-size: 11px; color: var(--muted); line-height: 1.7; margin: 12px 0; }
+.correo-packages { margin-top: 18px; }
+.correo-parcel { position: relative; border: 1px solid var(--line); border-radius: 8px; padding: 17px 12px 0; margin: 0 0 16px; }
+.correo-parcel legend { padding: 0 6px; font-size: 11px; color: var(--muted); }
+.correo-remove { position: absolute; right: 9px; top: -16px; width: 28px; height: 28px; }
+.correo-dimensions { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; }
+.correo-dimensions label { font-size: 11px; }
+.correo-form-actions { display: flex; gap: 10px; flex-wrap: wrap; padding-top: 14px; margin-top: 16px; border-top: 1px solid var(--line); }
+.correo-input-card .text-button { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; }
+.correo-output-card > div { padding: 0 22px 20px; }
+.correo-output-card .order-warning { margin: 12px 0; }
+.correo-loading { display: flex; align-items: center; gap: 10px; padding: 24px 0; font-size: 12px; color: var(--muted); }
+.correo-rates ul { list-style: none; padding: 0; margin: 0; }
+.correo-rates li { display: flex; align-items: center; gap: 12px; padding: 18px 0; border-bottom: 1px solid var(--line); }
+.correo-rates li strong { display: block; font-size: 12px; font-weight: 600; line-height: 1.5; }
+.correo-rates li small { display: block; font-size: 10px; line-height: 1.7; color: var(--muted); margin-top: 5px; }
+.correo-rates li b { font-size: 16px; font-weight: 550; margin-left: auto; white-space: nowrap; letter-spacing: -.3px; }
+.correo-service-icon { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; background: var(--adm-soft); color: var(--adm-accent); flex-shrink: 0; }
+.correo-validity,.correo-package-result { display: flex; gap: 7px; align-items: center; font-size: 10px; color: var(--muted); margin-top: 15px; line-height: 1.7; }
+.correo-package-result { align-items: flex-start; font-size: 11px; background: #f7f9f2; padding: 12px; border-radius: 7px; }
+.correo-validity svg,.correo-package-result svg { margin-top: 2px; flex-shrink: 0; }
+.correo-packing { display: grid; justify-items: center; gap: 12px; text-align: center; padding: 25px 12px; }
+.correo-packing > svg { color: var(--adm-accent); }
+.correo-packing h3 { font-size: 15px; }
+.correo-packing > p { font-size: 13px; line-height: 1.7; }
+.correo-agencies > ul { list-style: none; margin: 12px 0 0; padding: 0; max-height: 550px; overflow-y: auto; scrollbar-width: thin; }
+.correo-agencies li { display: flex; align-items: flex-start; gap: 12px; padding: 18px 0; border-top: 1px solid var(--line); }
+.correo-agencies li > svg { color: var(--adm-accent); margin-top: 3px; }
+.correo-agencies li strong { display: block; font-size: 13px; }
+.correo-agencies li small { display: block; font-size: 10px; color: var(--muted); margin-top: 5px; }
+.correo-agencies li p { font-size: 11px; line-height: 1.7; margin-top: 8px; }
+.correo-agency-services { display: flex; gap: 7px; flex-wrap: wrap; margin-top: 10px; }
+.correo-agency-services span { color: var(--adm-accent); background: var(--adm-soft); padding: 4px 7px; border-radius: 5px; font-size: 9px; }
+.correo-tracking-result h3 { font-size: 13px; overflow-wrap: anywhere; margin: 16px 0; }
+.correo-tracking-result ol { list-style: none; margin: 0; padding: 0; }
+.correo-tracking-result li { position: relative; display: flex; gap: 14px; border-left: 1px solid var(--line); margin-left: 5px; padding: 0 0 24px 18px; }
+.correo-event-dot { width: 9px; height: 9px; border: 2px solid white; background: var(--adm-accent); border-radius: 50%; position: absolute; left: -5px; top: 3px; }
+.correo-tracking-result li strong { font-size: 12px; }
+.correo-tracking-result li p { font-size: 11px; color: var(--muted); line-height: 1.7; margin: 5px 0; }
+.correo-tracking-result li small { color: var(--muted); font-size: 10px; }
+.correo-order-tracking { border: 1px solid var(--line); border-radius: 9px; padding: 18px; margin: 20px 0; }
+.correo-order-tracking > h3 { display: flex; gap: 8px; align-items: center; margin: 0 0 12px; }
+.correo-order-tracking .text-button { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; }
+.shipment-quote .correo-rates { margin-top: 12px; }
+@media(max-width:1150px) { .correo-workbench { grid-template-columns: 1fr; } }
+@media(max-width:600px) {
+  .correo-connection { padding: 18px; }
+  .correo-connection > div:first-child { align-items: flex-start; }
+  .correo-connection h2 { font-size: 15px; }
+  .correo-connection p { font-size: 11px; }
+  .correo-source { gap: 14px; }
+  .correo-field-grid { grid-template-columns: 1fr; gap: 0; }
+  .correo-input-card > form,.correo-output-card > div { padding-inline: 16px; }
+  .correo-rates li { flex-wrap: wrap; }
+  .correo-rates li b { font-size: 17px; }
+  .correo-form-actions > :is(button,.button) { flex: 1; min-height: 42px; }
+  .correo-tabs { gap: 2px; }
+  .correo-tabs button { font-size: 11px; padding-inline: 9px; }
+  .correo-dimensions { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}

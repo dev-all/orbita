@@ -1,5 +1,9 @@
 # Preparación de envíos e integración con Correo Argentino
 
+## Actualización: módulo MiCorreo
+
+El PDF aportado con encabezado `2026-05-18` incorpora agrupación de presentaciones y apilamiento, y fija límites de 50 kg, 200 cm por lado y 300 cm sumando los lados. La implementación y las instrucciones vigentes están en [Módulo reutilizable de Correo](MODULO_CORREO.md). Abrir Configuración → Correo Argentino → Abrir integración. Los apartados siguientes conservan el diagnóstico anterior; donde difieran los límites, capacidades o procedimiento QA, seguir el documento del módulo actualizado. La agrupación lógica no se interpreta como varios bultos físicos.
+
 Actualizado el **7 de diciembre de 2026**. El titular solicitó la integración; las credenciales están pendientes. No se consultaron tarifas reales ni se dieron de alta envíos mediante API.
 
 Para ejecutar las verificaciones y el recorrido manual, seguir [Cómo probar envíos y acceso administrativo](PRUEBAS_ENVIOS_Y_ACCESO.md).

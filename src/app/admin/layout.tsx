@@ -3,6 +3,7 @@ import { authConfigured } from "@/lib/admin-policy";
 import { adminAccess } from "@/lib/admin-access";
 import { AdminShell } from "@/components/admin/admin-shell";
 import "./admin.css";
+import "./correo.css";
 
 export default async function AdminLayout({
   children,

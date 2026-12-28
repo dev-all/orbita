@@ -1,5 +1,7 @@
 # Guía central de la tienda y plan de lanzamiento
 
+Integración MiCorreo: [Módulo, configuración y pruebas](docs/MODULO_CORREO.md). Panel de conexión, cotización, agrupación, sucursales y seguimiento en `/admin/configuracion/correo`; incluye ejemplos aislados sin claves. Quedan pendientes accesos, homologación de ambos orígenes y aplicación automática de tarifas verificadas a pedidos.
+
 Administración renovada: [Secciones, criterios de informes y verificación manual](docs/ADMINISTRACION.md). `/admin` abre el panel; el catálogo pasa a `/admin/catalogo`. El sidebar, los detalles laterales y las preferencias visuales utilizan la misma aplicación y la base actual.
 
 Actualización de continuidad: **7 de diciembre de 2026**. Consultar primero [Estado actual y próximos pasos](docs/ESTADO_ACTUAL.md) y [Preparación e integración con Correo](docs/INTEGRACION_CORREO.md). Los pedidos de una unidad reutilizan automáticamente el paquete del producto; varios conservan el armado según su embalaje final. El titular solicitó los accesos; la conexión real de Correo sigue pendiente de homologación. Las secciones de planificación inicial y las actualizaciones siguientes conservan el historial; las decisiones posteriores reemplazan a las anteriores.

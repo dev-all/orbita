@@ -13,6 +13,7 @@
     "typecheck": "prisma generate && next typegen && tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",
     "shipping:emulate": "tsx scripts/emulate-shipping.ts",
+    "shipping:check": "node --conditions=react-server --import tsx scripts/check-correo.ts",
     "payments:check": "tsx scripts/check-payments-environment.ts",
     "payments:emulate": "node --conditions=react-server --import tsx tests/helpers/mercadopago-operations.ts",
     "payments:test:create": "tsx scripts/test-mercadopago.ts create",

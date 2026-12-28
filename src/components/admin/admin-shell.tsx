@@ -14,6 +14,7 @@ const destinations = [
   { href: "/admin/ventas", label: "Ventas", Icon: ChartNoAxesCombined },
   { href: "/admin/configuracion", label: "Configuración", Icon: Settings2 },
 ];
+const searchDestinations = [...destinations, { href: "/admin/configuracion/correo", label: "Correo Argentino · Envíos", Icon: Package }];
 type SearchResult = { href: string; title: string; description: string };
 
 export function AdminShell({ children, account, canSearch }: { children: React.ReactNode; account?: React.ReactNode; canSearch: boolean }) {
@@ -107,7 +108,7 @@ export function AdminShell({ children, account, canSearch }: { children: React.R
       <div className="adm-main">{children}<footer className="adm-footer"><span>Órbita · Tu negocio, en orden.</span><Link href="/admin/configuracion">Tu espacio de trabajo <ArrowUpRight size={12} aria-hidden="true" /></Link></footer></div>
       <dialog ref={command} className="adm-command" aria-label="Buscar en la administración" onCancel={() => setSearchOpen(false)} onClick={(event) => { if (event.target === event.currentTarget) setSearchOpen(false); }}>
         <div className="adm-command-box"><header><Search size={20} aria-hidden="true" /><input aria-label="Buscar producto, pedido o sección" placeholder="Buscar producto, pedido o sección…" value={query} autoFocus onChange={(event) => { setQuery(event.target.value); setSearchStatus("idle"); setResults([]); }} /><button type="button" className="adm-icon-button" aria-label="Cerrar búsqueda" onClick={() => setSearchOpen(false)}><X size={18} /></button></header>
-          <div className="adm-command-results"><span className="adm-eyebrow">IR A</span>{destinations.filter((item) => item.label.toLocaleLowerCase("es").includes(query.toLocaleLowerCase("es"))).map(({ href, label, Icon }) => <Link key={href} href={href} onClick={() => setSearchOpen(false)} className="adm-command-destination"><Icon size={18} /><span>{label}</span><ArrowUpRight size={14} /></Link>)}
+          <div className="adm-command-results"><span className="adm-eyebrow">IR A</span>{searchDestinations.filter((item) => item.label.toLocaleLowerCase("es").includes(query.toLocaleLowerCase("es"))).map(({ href, label, Icon }) => <Link key={href} href={href} onClick={() => setSearchOpen(false)} className="adm-command-destination"><Icon size={18} /><span>{label}</span><ArrowUpRight size={14} /></Link>)}
           {query.trim().length >= 2 && canSearch && <><span className="adm-eyebrow">PRODUCTOS Y PEDIDOS</span><div aria-live="polite">{searchStatus === "loading" || searchStatus === "idle" ? <p>Buscando…</p> : searchStatus === "error" ? <p>No pudimos completar la búsqueda. Intentá nuevamente.</p> : !results.length ? <p>No hay coincidencias. Probá otro nombre o número.</p> : results.map((result) => <Link key={result.href} href={result.href} onClick={() => setSearchOpen(false)}><Search size={16} /><span><strong>{result.title}</strong><small>{result.description}</small></span><ArrowUpRight size={14} /></Link>)}</div></>}
           </div><footer><Command size={13} /> Ctrl + K para buscar <span>Esc para cerrar</span></footer></div>
       </dialog>

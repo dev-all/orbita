@@ -45,7 +45,7 @@ test("un paquete fuera de límites se precarga con aviso y requiere aceptación 
   const html = renderToStaticMarkup(createElement(Form, { order: { ...base,
     packageSuggestion: { ...proposal, parcel: { ...proposal.parcel, widthCm: 140, lengthCm: 200 } } } }));
   assert.match(input(html, "parcel-0-lengthCm"), /value="200"/);
-  assert.ok(html.includes("150 cm por lado"));
+  assert.ok(html.includes("200 cm por lado"));
   assert.doesNotMatch(input(html, "measurementsConfirmed"), /checked/);
 });
 test("varias unidades sin propuesta conservan el armado manual", () => {
@@ -59,7 +59,7 @@ function ProductFields() {
 }
 test("el editor del catálogo distingue las medidas del paquete y avisa antes de cotizar", () => {
   const html = renderToStaticMarkup(createElement(ProductFields));
-  assert.ok(html.includes("Largo del paquete")); assert.ok(html.includes("150 cm por lado"));
+  assert.ok(html.includes("Largo del paquete")); assert.ok(html.includes("200 cm por lado"));
   assert.match(input(html, "depthCm"), /value="200"/);
 });
 test("el cierre muestra las fechas de recepción y despacho y distingue la confirmación manual", () => {
